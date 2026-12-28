@@ -49,18 +49,8 @@ with sync_playwright() as p:
       return bad}""")
     check("all 8 jumps land clean with no input", not bad, bad)
 
-    for how in ["key", "touch"]:
-        air = page.evaluate("""how=>{const g=__snowRush,G=__G,btn=document.getElementById('btnJump');
-          const ev=d=>how==='key'?window.dispatchEvent(new KeyboardEvent(d?'keydown':'keyup',{code:'Space'}))
-            :btn.dispatchEvent(new PointerEvent(d?'pointerdown':'pointerup',{pointerId:7,bubbles:true}));
-          g.warp(800,9,14);for(let i=0;i<30;i++)g.step(1/120,false);if(!G.grind)return false;
-          ev(true);for(let i=0;i<20;i++)g.step(1/120,false);ev(false);g.step(1/120,false);return G.air&&!G.grind}""", how)
-        check(f"jump off rail ({how})", air)
-
-    kept = page.evaluate("""()=>{const g=__snowRush,G=__G,k=t=>window.dispatchEvent(new KeyboardEvent(t,{code:'Space'}));
-      g.warp(796,9,14);G.air=true;G.y+=1;G.vy=0;k('keydown');k('keyup');
-      for(let i=0;i<200;i++){g.step(1/120,false);if(G.grind){for(let j=0;j<10;j++)g.step(1/120,false);return !!G.grind}}return false}""")
-    check("mid-air tap does not throw rider off next rail", kept)
+    no_rails = page.evaluate("()=>{__snowRush.warp(800,9,14);for(let i=0;i<60;i++)__snowRush.step(1/120,false);return !__G.grind}")
+    check("no middle rails", no_rails)
 
     ride("endless"); page.keyboard.press("r")
     check("R keeps Endless mode", page.evaluate("__snowRush.state().endless"))
