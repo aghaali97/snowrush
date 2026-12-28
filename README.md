@@ -4,6 +4,7 @@ SnowRush - Three.js snowboarding game.
 
 ## Modes
 - 2000m course
+- Single player
 - Endless Ride
 
 ## Controls
