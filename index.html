@@ -323,6 +323,7 @@
   <div class="card startCard">
     <h1>Snow<span class="accent">Rush</span></h1>
     <p id="loadNote">Building the mountain…</p>
+    <p id="perfLine" hidden></p>
     <div class="btnRow startBtns">
       <button class="bigBtn winterBtn playBtn" id="btnRide" disabled><span class="snowCap" aria-hidden="true"></span><span class="flakes" aria-hidden="true"></span><span class="btnLabel">Play · 2,000 m</span><span class="icicles" aria-hidden="true"></span></button>
       <button class="bigBtn winterBtn endlessBtn" id="btnEndless" disabled><span class="snowCap" aria-hidden="true"></span><span class="flakes" aria-hidden="true"></span><span class="btnLabel">Endless Ride</span><span class="icicles" aria-hidden="true"></span></button>
@@ -598,19 +599,19 @@ renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate=false;
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=1.24; /* bright snow, warm sun, cool shade */
+renderer.toneMappingExposure=1.27; /* bright powder, warm sun, pastel-blue shade */
 document.getElementById("game").appendChild(renderer.domElement);
 renderer.info.autoReset=false; /* perf readout includes the shadow pass */
 var scene=new THREE.Scene();
 var courseGroup=new THREE.Group();scene.add(courseGroup);   /* 2,000 m course scenery */
 var endlessGroup=new THREE.Group();endlessGroup.visible=false;scene.add(endlessGroup); /* streamed endless chunks */
-scene.fog=new THREE.Fog(0xdfeaf4,240,1500); /* aerial perspective: far peaks melt into horizon haze */
+scene.fog=new THREE.Fog(0xc9d4f6,205,1320); /* dreamy lavender aerial perspective: far peaks melt into horizon haze */
 var camera=new THREE.PerspectiveCamera(58,window.innerWidth/window.innerHeight,.1,4000);
 camera.position.set(0,6,-14);
 /* one sun direction drives the sky disc, the light and every shadow */
 var SUN_DIR=new THREE.Vector3(-.58,.5,.4).normalize();
 /* shared shader uniforms: quality tiers dial detail/time effects */
-var FX={detail:{value:1},time:{value:0}};
+var FX={detail:{value:1},time:{value:0},summit:{value:1}}; /* summit: whole-mountain dreamy sky mix (kept name for shader compatibility) */
 var GLSL_NOISE=
  "float srHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}"+
  "float srNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);"+
@@ -721,18 +722,18 @@ function billboardMaterial(tex,opacity,useFog,alphaTest){
    azimuth, thin cirrus bands, sun disc + halo on SUN_DIR */
 var sky=new THREE.Mesh(new THREE.SphereGeometry(2600,28,16),new THREE.ShaderMaterial({
   side:THREE.BackSide,depthWrite:false,fog:false,
-  uniforms:{sunDir:{value:SUN_DIR},uTime:FX.time},
+  uniforms:{sunDir:{value:SUN_DIR},uTime:FX.time,uSummit:FX.summit},
   vertexShader:"varying vec3 vDir;void main(){vDir=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}",
   fragmentShader:
-   "varying vec3 vDir;uniform vec3 sunDir;uniform float uTime;"+GLSL_NOISE+
+   "varying vec3 vDir;uniform vec3 sunDir;uniform float uTime;uniform float uSummit;"+GLSL_NOISE+
    "void main(){float h=vDir.y;"+
-   "vec3 zen=vec3(0.16,0.42,0.78),mid=vec3(0.45,0.66,0.9),hor=vec3(0.875,0.918,0.957);"+
+   "vec3 zen=mix(vec3(0.16,0.42,0.78),vec3(0.4,0.5,0.96),uSummit),mid=mix(vec3(0.45,0.66,0.9),vec3(0.62,0.68,0.99),uSummit),hor=mix(vec3(0.875,0.918,0.957),vec3(0.87,0.88,1.0),uSummit);"+
    "vec3 col=mix(hor,mid,smoothstep(0.0,0.16,h));col=mix(col,zen,smoothstep(0.12,0.62,h));"+
-   "col=mix(vec3(0.9,0.93,0.97),col,smoothstep(-0.06,0.015,h));"+
+   "col=mix(mix(vec3(0.9,0.93,0.97),vec3(0.88,0.89,1.0),uSummit),col,smoothstep(-0.06,0.015,h));"+
    "float s=max(dot(vDir,sunDir),0.0);"+
    "vec2 az=normalize(vDir.xz+vec2(0.0001));vec2 saz=normalize(sunDir.xz);"+
    "float warm=pow(max(dot(az,saz),0.0),3.0)*(1.0-smoothstep(0.0,0.34,h));"+
-   "col=mix(col,vec3(1.0,0.85,0.66),warm*0.42);"+
+   "col=mix(col,vec3(1.0,0.85,0.66),warm*mix(0.42,0.2,uSummit));"+
    "float cir=srFbm(vec2(atan(vDir.x,vDir.z)*3.2,vDir.y*14.0-uTime*0.004));"+
    "col=mix(col,vec3(1.0),smoothstep(0.58,0.86,cir)*0.16*smoothstep(0.06,0.3,h)*(1.0-smoothstep(0.5,0.9,h)));"+
    "col+=vec3(1.0,0.82,0.52)*pow(s,320.0)*2.4+vec3(1.0,0.86,0.62)*pow(s,18.0)*0.26+vec3(1.0,0.78,0.5)*pow(s,3.0)*0.1*(1.0-max(h,0.0));"+
@@ -740,15 +741,15 @@ var sky=new THREE.Mesh(new THREE.SphereGeometry(2600,28,16),new THREE.ShaderMate
 }));
 scene.add(sky);
 /* environmental light: blue sky above, snow-bounce below */
-var hemi=new THREE.HemisphereLight(0xd6e9f9,0xeef4fa,.72);scene.add(hemi);
-var sun=new THREE.DirectionalLight(0xffdfae,3.0);
+var hemi=new THREE.HemisphereLight(0xc7d2fb,0xe6ecff,.82);scene.add(hemi);
+var sun=new THREE.DirectionalLight(0xffe3b8,2.85);
 sun.castShadow=true;
 sun.shadow.mapSize.set(2048,2048);
 sun.shadow.camera.left=-52;sun.shadow.camera.right=52;sun.shadow.camera.top=52;sun.shadow.camera.bottom=-52;
 sun.shadow.camera.near=10;sun.shadow.camera.far=340;sun.shadow.bias=-0.0002;sun.shadow.normalBias=.3;
 scene.add(sun);scene.add(sun.target);
 /* cool counter-fill so shadowed faces read blue, never grey-black */
-var fill=new THREE.DirectionalLight(0xbdd8f2,.38);fill.position.set(150,90,-130);scene.add(fill);
+var fill=new THREE.DirectionalLight(0xaebfff,.55);fill.position.set(150,90,-130);scene.add(fill);
 
 /* deterministic rng so the mountain is the same every visit */
 var seed=20261225;
@@ -760,14 +761,16 @@ function rr(a,b){return a+rnd()*(b-a);}
    aZone per vertex: 0 fresh powder, 1 compacted piste, 2 exposed ice.
    Multi-scale noise + wind sastrugi + faint broken corduroy + carved
    streaks + sparkle glints; roughness and normal detail follow zone. */
-function snowTerrainMaterial(){
+function snowTerrainMaterial(course){
   var mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95,metalness:0});
   mat.onBeforeCompile=function(sh){
     sh.uniforms.uDetail=FX.detail;
+    sh.uniforms.uDreamy={value:course?1:.92};
+    sh.uniforms.uCourse={value:course?1:0};
     sh.vertexShader=("attribute float aZone;attribute vec2 aCourse;varying float vZone;varying vec2 vCourse;varying vec3 vSrWP;\n"+sh.vertexShader)
       .replace("#include <begin_vertex>",
        "#include <begin_vertex>\nvZone=aZone;vCourse=aCourse;vSrWP=(modelMatrix*vec4(position,1.0)).xyz;");
-    sh.fragmentShader=("varying float vZone;varying vec2 vCourse;varying vec3 vSrWP;uniform float uDetail;\n"+GLSL_NOISE+"\n"+sh.fragmentShader)
+    sh.fragmentShader=("varying float vZone;varying vec2 vCourse;varying vec3 vSrWP;uniform float uDetail;uniform float uDreamy;uniform float uCourse;\n"+GLSL_NOISE+"\n"+sh.fragmentShader)
       .replace("#include <color_fragment>",`#include <color_fragment>
         float srIce=smoothstep(1.3,1.9,vZone);
         float srPiste=smoothstep(0.25,0.8,vZone)*(1.0-srIce);
@@ -794,10 +797,37 @@ function snowTerrainMaterial(){
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.9,0.97,1.0),srCrack*srIce*0.35);
         /* sparkle glints in fresh snow */
         float srGlint=step(0.9973,srHash(floor(vSrWP.xz*13.0)))*srPowder*uDetail;
-        diffuseColor.rgb+=srGlint*0.4;`)
+        diffuseColor.rgb+=srGlint*0.4;
+        /* DREAMY WHOLE MOUNTAIN: pastel powder drifts + curved board
+           tracks on the full course and in Endless. Trick Park gets a
+           little more carved-track energy; Ice Canyon stays glassy and
+           cyan, with the powder treatment pulled right back. */
+        float srPark=uCourse*smoothstep(720.0,790.0,srCp.y)*(1.0-smoothstep(1160.0,1240.0,srCp.y));
+        float srCanyon=uCourse*smoothstep(1170.0,1240.0,srCp.y)*(1.0-smoothstep(1570.0,1640.0,srCp.y));
+        float srDreamy=uDreamy*(1.0-0.42*srCanyon);
+        float srDrift=srFbm(vec2(srCp.x*0.045+3.7,srCp.y*0.032));
+        float srHollow=(1.0-srDrift)*(srPowder+0.45*srPiste)*(1.0-0.45*srCanyon);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.86,0.92,1.05),srDreamy*0.18);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.62,0.75,1.0),srDreamy*srHollow*0.5);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.02,1.03,1.05),
+          srDreamy*smoothstep(0.58,0.9,srDrift)*0.3*(srPowder+0.35*srPiste));
+        float srTrackD=100000.0;
+        srTrackD=min(srTrackD,abs(srCp.x-(-17.0+4.5*sin(srCp.y*0.032+0.4))));
+        srTrackD=min(srTrackD,abs(srCp.x-(-10.0+5.0*sin(srCp.y*0.027+2.0))));
+        srTrackD=min(srTrackD,abs(srCp.x-(-3.0+4.0*sin(srCp.y*0.036+4.0))));
+        srTrackD=min(srTrackD,abs(srCp.x-(4.0+5.0*sin(srCp.y*0.029+1.2))));
+        srTrackD=min(srTrackD,abs(srCp.x-(11.0+4.5*sin(srCp.y*0.034+3.1))));
+        srTrackD=min(srTrackD,abs(srCp.x-(18.0+4.0*sin(srCp.y*0.026+5.0))));
+        float srTrackAmt=srDreamy*srPiste*(1.0-0.85*srCanyon)*(1.0+0.18*srPark);
+        float srTrack=(1.0-smoothstep(0.18,0.55,srTrackD))*srTrackAmt;
+        float srTrackEdge=smoothstep(0.55,0.78,srTrackD)*(1.0-smoothstep(0.78,1.15,srTrackD))*srTrackAmt;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.48,0.64,0.98),srTrack*0.62);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.03,1.04,1.06),srTrackEdge*0.4);
+        diffuseColor.rgb+=step(0.996,srHash(floor(vSrWP.xz*17.0)+4.0))*srDreamy*uDetail*0.35;`)
       .replace("#include <roughnessmap_fragment>",
        "float roughnessFactor=clamp(mix(0.97,0.84,srPiste)+(srMeso-0.5)*0.07,0.6,1.0);"+
-       "roughnessFactor=mix(roughnessFactor,0.26,srIce);")
+       "roughnessFactor=mix(roughnessFactor,0.26,srIce);"+
+       "roughnessFactor=mix(roughnessFactor,0.985,srDreamy*srPowder);")
       .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
         if(uDetail>0.01){
           float srE=0.4;
@@ -806,15 +836,16 @@ function snowTerrainMaterial(){
           float srHz=srNoise((vSrWP.xz+vec2(0.0,srE))*0.55)+0.6*srNoise(vec2(srCp.x*1.35,(srCp.y+srE)*0.07));
           vec3 srGrad=vec3((srHx-srH0)/srE,0.0,(srHz-srH0)/srE);
           float srNAmt=mix(0.15,0.06,srPiste)*(1.0-srIce*0.85)*uDetail;
+          srNAmt+=0.13*srDreamy*(0.35+0.65*srPowder);
           normal=normalize(normal-(viewMatrix*vec4(srGrad,0.0)).xyz*srNAmt);
         }`);
   };
-  mat.customProgramCacheKey=function(){return "snowTerrain";};
+  mat.customProgramCacheKey=function(){return course?"snowTerrainDreamyCourse":"snowTerrainDreamyEndless";};
   return mat;
 }
 (function buildTerrain(){
   var cols=[-110,-88,-70,-56,-45,-36,-29,-23,-18,-13.5,-9,-4.5,0,4.5,9,13.5,18,23,29,36,45,56,70,88,110];
-  var mat=snowTerrainMaterial();
+  var mat=snowTerrainMaterial(true); /* course: dreamy powder/tracks, park + canyon aware */
   /* one mesh per 400 m chunk so off-screen sections frustum-cull */
   for(var chunkFrom=-40;chunkFrom<2040;chunkFrom+=400){
   var rows=[];for(var s=chunkFrom;s<=chunkFrom+400;s+=2.5)rows.push(s);
@@ -902,7 +933,7 @@ function mat4At(s,u,yOff,ry,scale,sy,sxz){
   var zones=[[-30,300,380,.04],[300,750,1350,.05],[750,1200,460,.02],[1200,1600,170,0],[1600,2040,720,.04]];
   var trunkGeo=new THREE.CylinderGeometry(.13,.36,4.4,7);
   var trunkMat=new THREE.MeshStandardMaterial({color:0x4a3826,roughness:1});
-  var folMat=snowOnTop(new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,flatShading:true,roughness:.96}),.62);
+  var folMat=snowOnTop(new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,flatShading:true,roughness:.96}),.78);
   var tiers=[{r:2.55,y:1.8},{r:2.36,y:2.75},{r:2.14,y:3.7},{r:1.9,y:4.65},{r:1.64,y:5.6},{r:1.36,y:6.5},{r:1.04,y:7.35},{r:.66,y:8.15}];
   function tierGeo(L,li){
     var g=new THREE.ConeGeometry(L.r,2.05,10,3),pos=g.attributes.position;
@@ -1058,7 +1089,7 @@ function updateTreeLOD(){
     spots.push({s:s,u:u,sc:rr(.35,1.25),ry:rnd()*6.28});
   }
   var rocks=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1,0),
-    snowOnTop(new THREE.MeshStandardMaterial({color:0x67798f,flatShading:true,roughness:.95}),.7),spots.length);
+    snowOnTop(new THREE.MeshStandardMaterial({color:0x7183a8,flatShading:true,roughness:.95}),.76),spots.length);
   spots.forEach(function(t,i){
     rocks.setMatrixAt(i,mat4At(t.s,t.u,t.sc*.32,t.ry,t.sc,t.sc*rr(.55,.95)));
   });
@@ -1073,7 +1104,7 @@ function updateTreeLOD(){
     spots.push({s:s,u:side*rr(hw-.5,hw+9),sc:rr(.5,1.25),ry:rnd()*6.28});
   }
   var bush=new THREE.InstancedMesh(new THREE.SphereGeometry(1,8,6),
-    snowOnTop(new THREE.MeshStandardMaterial({color:0x1e4d33,flatShading:true,roughness:.96}),.75),spots.length);
+    snowOnTop(new THREE.MeshStandardMaterial({color:0x1e4d33,flatShading:true,roughness:.96}),.86),spots.length);
   spots.forEach(function(t,i){
     bush.setMatrixAt(i,mat4At(t.s,t.u,t.sc*.42,t.ry,t.sc,t.sc*.62));
   });
@@ -1156,9 +1187,9 @@ function netTexture(){
 });
 /* distant peaks + clouds */
 (function buildBackdrop(){
-  var peakMat=snowOnTop(new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.97}),.55,.55,.92,.02);
-  var ridgeMat=snowOnTop(new THREE.MeshStandardMaterial({color:0x5d7f74,flatShading:true,roughness:.97}),.4,.5,.9,.03);
-  var cRockLo=new THREE.Color(0x42586e),cRockHi=new THREE.Color(0x71879c),cSnowTop=new THREE.Color(0xe9f2fb),tmpC=new THREE.Color();
+  var peakMat=snowOnTop(new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.97}),.55,.5,.9,.02);
+  var ridgeMat=snowOnTop(new THREE.MeshStandardMaterial({color:0x7d94c9,flatShading:true,roughness:.97}),.45,.48,.9,.03);
+  var cRockLo=new THREE.Color(0x6678c8),cRockHi=new THREE.Color(0xaebff2),cSnowTop=new THREE.Color(0xffffff),tmpC=new THREE.Color();
   function peakGeo(r,ht){
     var geo=new THREE.ConeGeometry(r,ht,13,5),pos=geo.attributes.position,col=[];
     var ph1=rnd()*6.28,ph2=rnd()*6.28;
@@ -1228,7 +1259,7 @@ function netTexture(){
     var w=rr(140,300);
     var cm=new THREE.Matrix4().compose(cp,new THREE.Quaternion(),new THREE.Vector3(w,w*.34,1));
     cloudBillboards.setMatrixAt(i,cm);
-    cloudTint.setScalar(rr(.82,1));cloudBillboards.setColorAt(i,cloudTint);
+    cloudTint.setRGB(rr(.9,1),rr(.92,1),1);cloudBillboards.setColorAt(i,cloudTint);
   }
   cloudBillboards.instanceMatrix.needsUpdate=true;
   if(cloudBillboards.instanceColor)cloudBillboards.instanceColor.needsUpdate=true;
@@ -1258,7 +1289,7 @@ function netTexture(){
    background cloud puffs / balloons / far silhouettes.
    Everything repeated is InstancedMesh, chunked for culling.
    ================================================================ */
-var animated={chairs:[],banners:[],smoke:[],balloons:[],cloudMesh:null,liftT:0};
+var animated={chairs:[],banners:[],smoke:[],balloons:[],cloudMesh:null,liftT:0,summitGondolas:null,summitTestStats:null,dreamyGondolas:null,dreamyStats:null,dreamyAssets:null};
 function mat4Euler(s,u,yOff,ex,ey,ez,sx,sy,sz){
   var p=worldPos(s,u);var m=new THREE.Matrix4();
   var q=new THREE.Quaternion().setFromEuler(new THREE.Euler(ex,ey,ez,"YXZ"));
@@ -1269,21 +1300,21 @@ function canvasTex(w,h,draw){
   var t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;
 }
 var sceneryMeshes=[]; /* forest/cloud density scales with graphics quality */
-function instanced(geo,mat,spots,place,castShadow,scaleWithQuality){
+function instanced(geo,mat,spots,place,castShadow,scaleWithQuality,parent){
   var m=new THREE.InstancedMesh(geo,mat,spots.length);
   spots.forEach(function(t,i){place(m,t,i);});
   m.instanceMatrix.needsUpdate=true;
   if(m.instanceColor)m.instanceColor.needsUpdate=true;
   if(m.computeBoundingSphere)m.computeBoundingSphere();
-  m.castShadow=!!castShadow;m.receiveShadow=false;courseGroup.add(m);
+  m.castShadow=!!castShadow;m.receiveShadow=false;(parent||courseGroup).add(m);
   if(scaleWithQuality){m.userData.total=spots.length;sceneryMeshes.push(m);}
   return m;
 }
 /* ---- foreground: snowbanks, edge paint, canyon rock walls ---- */
 (function buildEdgeScenery(){
-  var bankGeo=new THREE.SphereGeometry(1,8,5);
-  var bankMat=new THREE.MeshStandardMaterial({color:0xffffff,flatShading:true,roughness:.96});
-  var bankWhites=[new THREE.Color(0xf4f9fd),new THREE.Color(0xe8f2fb),new THREE.Color(0xdcecf9)];
+  var bankGeo=new THREE.SphereGeometry(1,9,5);
+  var bankMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1});
+  var bankWhites=[new THREE.Color(0xffffff),new THREE.Color(0xf2f7ff),new THREE.Color(0xe2ecff),new THREE.Color(0xd8f2fb)];
   for(var chunk=0;chunk<2000;chunk+=400){
     var spots=[];
     for(var s=chunk+3;s<chunk+400&&s<2005;s+=8.5){
@@ -1292,11 +1323,13 @@ function instanced(geo,mat,spots,place,castShadow,scaleWithQuality){
         spots.push({s:ss,u:side*(halfWAt(clamp(ss,0,COURSE_LEN))+1.15),side:side,sc:rr(.8,1.25)});
       });
     }
-    instanced(bankGeo,bankMat,spots,function(m,t,i){
-      m.setMatrixAt(i,mat4Euler(t.s,t.u,.12,0,thetaAt(clamp(t.s,0,COURSE_LEN)),0,
-        1.5*t.sc,.92*t.sc,3.9*t.sc));
-      m.setColorAt(i,bankWhites[Math.floor(rnd()*3)]);
+    var bankMesh=instanced(bankGeo,bankMat,spots,function(m,t,i){
+      var canyon=t.s>1200&&t.s<1600;
+      m.setMatrixAt(i,mat4Euler(t.s,t.u,canyon?-.45:-.05,0,thetaAt(clamp(t.s,0,COURSE_LEN)),0,
+        (canyon?1.3:2.25)*t.sc,(canyon?.62:.95)*t.sc,(canyon?3.4:4.7)*t.sc));
+      m.setColorAt(i,bankWhites[canyon?3:Math.floor(rnd()*3)]);
     },false);
+    bankMesh.receiveShadow=true;
   }
   /* orange piste-edge paint just inside the net: the warning line */
   var paintMat=new THREE.MeshBasicMaterial({color:0xff7a1a,transparent:true,opacity:.42,depthWrite:false});
@@ -1336,7 +1369,7 @@ function instanced(geo,mat,spots,place,castShadow,scaleWithQuality){
     var chunkSpots=rockSpots.filter(function(t){return t.s>=rc&&t.s<rc+400;});
     if(!chunkSpots.length)continue;
     instanced(new THREE.DodecahedronGeometry(1,0),
-      snowOnTop(new THREE.MeshStandardMaterial({color:0xffffff,flatShading:true,roughness:.95}),.6),chunkSpots,
+      snowOnTop(new THREE.MeshStandardMaterial({color:0xffffff,flatShading:true,roughness:.95}),.74),chunkSpots,
       function(m,t,i){
         m.setMatrixAt(i,mat4Euler(t.s,t.u,t.sy*.34,rr(-.16,.16),t.ry,rr(-.16,.16),t.sc,t.sy,t.sc*.85));
         m.setColorAt(i,rockGreys[Math.floor(rnd()*4)]);
@@ -1372,8 +1405,8 @@ function instanced(geo,mat,spots,place,castShadow,scaleWithQuality){
   var zones=[[-20,300,58,44],[300,750,108,84],[750,1200,52,34],[1200,1600,16,6],[1600,2030,72,54]];
   var roundGreens=[0x1c5a36,0x256b40,0x2e7a48,0x17502f].map(function(c){return new THREE.Color(c);});
   var birchGreens=[0x8aa06a,0x9db078,0xbfa15e,0x7d9a68].map(function(c){return new THREE.Color(c);});
-  var roundMat=snowOnTop(new THREE.MeshStandardMaterial({color:0xffffff,flatShading:true,roughness:.96}),.62);
-  var birchMat=snowOnTop(new THREE.MeshStandardMaterial({color:0xffffff,flatShading:true,roughness:.96}),.5);
+  var roundMat=snowOnTop(new THREE.MeshStandardMaterial({color:0xffffff,flatShading:true,roughness:.96}),.8);
+  var birchMat=snowOnTop(new THREE.MeshStandardMaterial({color:0xffffff,flatShading:true,roughness:.96}),.64);
   zones.forEach(function(z){
     function scatter(count){
       var spots=[];
@@ -1676,7 +1709,7 @@ function addBuilding(s,u,w,d,h,wallMat,roofColor,opts){
 })();
 (function buildSkyScenery(){
   /* far silhouette ridge beyond the existing peaks */
-  var farMat=snowOnTop(new THREE.MeshStandardMaterial({color:0x86aacd,flatShading:true,roughness:.97}),.5,.55,.92,.015);
+  var farMat=snowOnTop(new THREE.MeshStandardMaterial({color:0x93a8e8,flatShading:true,roughness:.97}),.55,.5,.9,.015);
   var farParts=[];
   for(var fs=-150;fs<=2150;fs+=290){
     [-1,1].forEach(function(side){
@@ -1709,6 +1742,819 @@ function addBuilding(s,u,w,d,h,wallMat,roofColor,opts){
     animated.balloons.push({grp:grp,base:p.clone(),phase:bi*2.4});
   });
 })();
+/* ================================================================
+   DREAMY ALPINE DRESSING — approved Summit treatment, now the
+   visual language for the whole mountain. This first builder keeps
+   the Summit hero scene (rounded banks + drifts, thick snow-loaded
+   pines, warm A-frame cabin, yellow gondolas, lavender peaks, mist,
+   START arch, bridge/stream and chalets) and publishes its shared
+   pine/snow assets for the 300-2,000 m extension below. Everything
+   is visual only: no OBSTACLES entries, no heightAt/physics or
+   collision changes. Local RNGs keep existing scatter untouched.
+   ================================================================ */
+(function buildSummitVisualTest(){
+  var summitSeed=20261228;
+  function srnd(){summitSeed=(summitSeed*1103515245+12345)%2147483648;return summitSeed/2147483648;}
+  function srr(a,b){return a+srnd()*(b-a);}
+  var summitGroup=new THREE.Group();summitGroup.name="Dreamy Summit 0-300m";
+  courseGroup.add(summitGroup);
+  var snowMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,metalness:0});
+  var snowTints=[0xffffff,0xf2f7ff,0xe2ecff,0xf8fbff].map(function(c){return new THREE.Color(c);});
+
+  /* smooth rounded snowbanks hugging both piste edges */
+  var bankSpots=[];
+  for(var bs=2;bs<=298;bs+=7.5){
+    [-1,1].forEach(function(side){
+      bankSpots.push({s:bs+srr(-1.2,1.2),u:side*(halfWAt(bs)+1.05),sc:srr(.85,1.3)});
+    });
+  }
+  var summitBanks=instanced(new THREE.SphereGeometry(1,10,6),snowMat,bankSpots,function(m,t,i){
+    m.setMatrixAt(i,mat4Euler(t.s,t.u,.28,0,thetaAt(clamp(t.s,0,COURSE_LEN)),0,
+      2.5*t.sc,1.25*t.sc,5.0*t.sc));
+    m.setColorAt(i,snowTints[Math.floor(srnd()*snowTints.length)]);
+  },false,false,summitGroup);
+  summitBanks.receiveShadow=true;
+
+  /* soft powder drifts / natural bumps outside the safety net */
+  var moundSpots=[];
+  for(var mi=0;mi<72;mi++){
+    var ms=srr(0,300),mside=srnd()<.5?-1:1;
+    var mu=mside*(halfWAt(ms)+srr(3,30));
+    if(ms>96&&ms<130&&mu>halfWAt(ms)+14)mu=halfWAt(ms)+8; /* keep cabin clearing */
+    moundSpots.push({s:ms,u:mu,sx:srr(2,5.6),sy:srr(.45,1.05),sz:srr(2,5),ry:srnd()*6.28});
+  }
+  var summitMounds=instanced(new THREE.SphereGeometry(1,8,5),snowMat,moundSpots,function(m,t,i){
+    m.setMatrixAt(i,mat4Euler(t.s,t.u,.04,0,t.ry,0,t.sx,t.sy,t.sz));
+    m.setColorAt(i,snowTints[Math.floor(srnd()*snowTints.length)]);
+  },false,true,summitGroup);
+  summitMounds.receiveShadow=true;
+
+  /* thick snow-loaded hero pines: green tiers under heavy white caps */
+  function pinePart(geo,x,y,z,sx,sy,sz,r,g,b){
+    return{geo:geo,matrix:new THREE.Matrix4().compose(
+      new THREE.Vector3(x,y,z),new THREE.Quaternion(),new THREE.Vector3(sx,sy,sz)),
+      tint:r,tintG:g,tintB:b};
+  }
+  var pineParts=[pinePart(new THREE.CylinderGeometry(.16,.3,3.2,7),0,1.4,0,1,1,1,.16,.09,.05)];
+  [[2.7,1.7],[2.45,2.8],[2.15,3.9],[1.8,5.0],[1.42,6.0],[1.0,6.9]].forEach(function(tier,ti){
+    var gr=.055+ti*.01,gg=.23+ti*.025,gb=.12+ti*.012;
+    pineParts.push(pinePart(new THREE.ConeGeometry(tier[0],1.95,10),0,tier[1],0,1,1,1,gr,gg,gb));
+    pineParts.push(pinePart(new THREE.ConeGeometry(tier[0]*.97,1.05,10),0,tier[1]+.48,0,1,.78,1,.92,.96,1.03));
+    pineParts.push(pinePart(new THREE.SphereGeometry(tier[0]*.72,7,4),0,tier[1]+.2,0,1,.4,1,.88,.93,1.01));
+  });
+  pineParts.push(pinePart(new THREE.SphereGeometry(.42,8,6),0,7.85,0,1,1.25,1,.94,.97,1.03));
+  var pineGeo=mergeGeos(pineParts);
+  /* lower-poly hero pine for the whole mountain + Endless chunks:
+     same snow-loaded silhouette, roughly half the triangles */
+  var pineLowParts=[pinePart(new THREE.CylinderGeometry(.16,.3,3.2,6),0,1.4,0,1,1,1,.16,.09,.05)];
+  [[2.7,1.9],[2.35,3.15],[1.95,4.4],[1.5,5.55],[1.02,6.55]].forEach(function(tier,ti){
+    var gr=.055+ti*.012,gg=.23+ti*.03,gb=.12+ti*.014;
+    pineLowParts.push(pinePart(new THREE.ConeGeometry(tier[0],2.1,8),0,tier[1],0,1,1,1,gr,gg,gb));
+    pineLowParts.push(pinePart(new THREE.ConeGeometry(tier[0]*.97,1.15,8),0,tier[1]+.52,0,1,.78,1,.92,.96,1.03));
+  });
+  pineLowParts.push(pinePart(new THREE.SphereGeometry(.42,7,5),0,7.55,0,1,1.25,1,.94,.97,1.03));
+  var pineGeoLow=mergeGeos(pineLowParts);
+  var pineMat=new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.96});
+  animated.dreamyAssets={pineGeo:pineGeo,pineGeoLow:pineGeoLow,pineMat:pineMat,snowMat:snowMat,snowTints:snowTints};
+  var pineSpots=[
+    [48,8],[72,10],[122,8],[145,9],[190,8],[238,10],
+    [58,-8],[88,-10],[130,-8],[175,-11],[225,-9],[268,-10]
+  ].map(function(p){return{s:p[0],u:(p[1]<0?-1:1)*(halfWAt(p[0])+Math.abs(p[1])),
+    sc:srr(1.05,1.45),w:srr(.92,1.12),ry:srnd()*6.28};});
+  for(var pi=0;pi<26;pi++){
+    var ps=srr(14,296),pside=srnd()<.5?-1:1,poff;
+    if(pside<0)poff=srnd()<.72?srr(6,17):srr(31,38); /* clear of gondola corridor */
+    else poff=srnd()<.72?srr(6,12):srr(38,44);       /* clear of chairlift + gondola corridors */
+    if(ps>96&&ps<130&&pside>0&&poff>14)continue;      /* cabin clearing */
+    if(ps>38&&ps<68&&pside>0&&poff>18)continue;       /* lift-station clearing */
+    if(ps>200&&ps<232&&pside>0&&poff>18)continue;     /* hut clearing */
+    pineSpots.push({s:ps,u:pside*(halfWAt(ps)+poff),sc:srr(.85,1.55),w:srr(.85,1.18),ry:srnd()*6.28});
+  }
+  var pineTints=[0xffffff,0xeef4ff,0xe4f0e8].map(function(c){return new THREE.Color(c);});
+  var summitPines=instanced(pineGeo,pineMat,pineSpots,function(m,t,i){
+    m.setMatrixAt(i,mat4Euler(t.s,t.u,-.12,0,t.ry,0,t.sc*t.w,t.sc,t.sc*t.w));
+    m.setColorAt(i,pineTints[Math.floor(srnd()*pineTints.length)]);
+  },true,false,summitGroup);
+  summitPines.receiveShadow=true;
+
+  /* cozy brown A-frame cabin with warm windows, right of the piste */
+  (function buildSummitCabin(){
+    var s=96,u=halfWAt(s)+23,p=worldPos(s,u);
+    var grp=new THREE.Group();grp.position.copy(p);grp.rotation.y=thetaAt(s)+Math.PI/2;grp.scale.setScalar(1.12);
+    var wood=new THREE.MeshStandardMaterial({map:logTexture("#7c4f2c"),roughness:.92});
+    var woodDark=new THREE.MeshStandardMaterial({color:0x4a3018,roughness:.95});
+    var snow=new THREE.MeshStandardMaterial({color:0xf7fbff,roughness:1});
+    var stone=new THREE.MeshStandardMaterial({color:0x7d8aa0,roughness:.98});
+    var win=new THREE.MeshBasicMaterial({color:0xffd27a});
+    var glow=new THREE.MeshBasicMaterial({color:0xffbf69,transparent:true,opacity:.15,depthWrite:false});
+    function box(w,h,d,mat,x,y,z,rz,ry){
+      var mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+      mesh.position.set(x,y,z);if(rz)mesh.rotation.z=rz;if(ry)mesh.rotation.y=ry;
+      mesh.castShadow=true;mesh.receiveShadow=true;grp.add(mesh);return mesh;
+    }
+    box(8.4,.75,7.2,stone,0,.35,0);
+    box(7.5,2.7,6.2,wood,0,1.95,0);
+    var slopeLen=Math.hypot(4.65,4.85),ang=Math.atan2(4.85,4.65);
+    [-1,1].forEach(function(rs){
+      box(slopeLen,.3,7.5,woodDark,rs*2.08,4.95,0,-rs*ang);
+      box(slopeLen*.99,.38,7.65,snow,rs*2.14,5.2,0,-rs*ang);
+    });
+    var gableShape=new THREE.Shape();
+    gableShape.moveTo(-3.75,3.25);gableShape.lineTo(3.75,3.25);gableShape.lineTo(0,7.35);gableShape.closePath();
+    [3.12,-3.12].forEach(function(gz,gi){
+      var gable=new THREE.Mesh(new THREE.ShapeGeometry(gableShape),wood);
+      gable.position.z=gz;if(gi)gable.rotation.y=Math.PI;
+      gable.castShadow=true;grp.add(gable);
+    });
+    var glowPlane=new THREE.Mesh(new THREE.PlaneGeometry(6.4,4.6),glow);
+    glowPlane.position.set(0,3.9,3.2);grp.add(glowPlane);
+    [-1.85,0,1.85].forEach(function(wx){
+      var wmesh=new THREE.Mesh(new THREE.PlaneGeometry(1.05,1.3),win);
+      wmesh.position.set(wx,3.95,3.24);grp.add(wmesh);
+      box(1.2,.12,.08,woodDark,wx,4.66,3.26);box(1.2,.12,.08,woodDark,wx,3.24,3.26);
+    });
+    var attic=new THREE.Mesh(new THREE.PlaneGeometry(.85,.95),win);
+    attic.position.set(0,5.95,3.24);grp.add(attic);
+    [-1,1].forEach(function(side){
+      [-1.5,1.5].forEach(function(wz){
+        var sideWin=new THREE.Mesh(new THREE.PlaneGeometry(1.0,1.15),win);
+        sideWin.position.set(side*3.78,2.05,wz);sideWin.rotation.y=side*Math.PI/2;grp.add(sideWin);
+      });
+    });
+    box(1.0,2.1,.1,woodDark,0,1.75,3.16);
+    box(5.8,.18,1.35,woodDark,0,3.05,3.78); /* balcony */
+    box(5.8,.1,.1,woodDark,0,3.95,4.42);
+    [-2.7,-1.35,0,1.35,2.7].forEach(function(px){box(.09,.95,.09,woodDark,px,3.5,4.42);});
+    [-2.55,2.55].forEach(function(px){box(.14,3.0,.14,woodDark,px,1.5,4.35);});
+    box(.68,1.9,.68,stone,2.25,6.65,-1.25);
+    box(.85,.22,.85,snow,2.25,7.68,-1.25);
+    [[-3.4,3.9,2.6],[3.5,3.7,2.2],[0,4.8,3.4],[-4.2,-2.8,2.4]].forEach(function(drift){
+      var dm=new THREE.Mesh(new THREE.SphereGeometry(1,9,6),snow);
+      dm.position.set(drift[0],.12,drift[1]);dm.scale.set(drift[2],.62,drift[2]*.72);
+      dm.receiveShadow=true;grp.add(dm);
+    });
+    for(var k=0;k<3;k++){
+      var puff=new THREE.Sprite(new THREE.SpriteMaterial({map:softDot(),transparent:true,opacity:.38,depthWrite:false}));
+      puff.position.set(2.25,7.85,-1.25);puff.scale.set(1.25,1.25,1);grp.add(puff);
+      animated.smoke.push({sprite:puff,phase:k/3,baseY:7.85,x:2.25});
+    }
+    summitGroup.add(mergeStaticGroup(grp));
+  })();
+
+  /* short yellow-gondola line on the right, above the cabin, Summit only */
+  var gondolaLineU=function(s){return halfWAt(s)+31;};
+  (function buildSummitGondolas(){
+    var steel=new THREE.MeshStandardMaterial({color:0x54687c,roughness:.5,metalness:.55});
+    var towerGrp=new THREE.Group();
+    [70,150,225,292].forEach(function(s){
+      var u=gondolaLineU(s),p=worldPos(s,u);
+      var tower=new THREE.Mesh(new THREE.CylinderGeometry(.32,.48,11.5,7),steel);
+      tower.position.set(p.x,p.y+5.75,p.z);tower.castShadow=true;towerGrp.add(tower);
+      var arm=new THREE.Mesh(new THREE.BoxGeometry(5.6,.35,.35),steel);
+      arm.position.set(p.x,p.y+11.35,p.z);arm.rotation.y=thetaAt(s);towerGrp.add(arm);
+      var cap=new THREE.Mesh(new THREE.BoxGeometry(5.7,.18,.52),snowMat);
+      cap.position.set(p.x,p.y+11.62,p.z);cap.rotation.y=thetaAt(s);towerGrp.add(cap);
+    });
+    summitGroup.add(mergeStaticGroup(towerGrp));
+    var cableMat=new THREE.LineBasicMaterial({color:0x46586e});
+    [-2.2,2.2].forEach(function(off){
+      var pts=[];
+      for(var s=55;s<=300;s+=10){
+        var u=gondolaLineU(s);
+        pts.push(worldPos(s,u+off,heightAt(s,u)+11.45));
+      }
+      var cable=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),cableMat);
+      cable.geometry.computeBoundingSphere();summitGroup.add(cable);
+    });
+    function gPart(geo,x,y,z,rx){
+      return{geo:geo,matrix:new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(rx||0,0,0)),new THREE.Vector3(1,1,1)),tint:1};
+    }
+    var bodyGeo=mergeGeos([
+      gPart(new THREE.BoxGeometry(2.25,2.15,2.05),0,-3.15,0),
+      gPart(new THREE.BoxGeometry(2.48,.3,2.28),0,-1.95,0),
+      gPart(new THREE.BoxGeometry(1.9,.38,1.75),0,-4.38,0)]);
+    var windowGeo=mergeGeos([gPart(new THREE.BoxGeometry(2.33,.85,2.13),0,-2.8,0)]);
+    var hangerGeo=mergeGeos([
+      gPart(new THREE.CylinderGeometry(.07,.07,1.95,6),0,-.98,0),
+      gPart(new THREE.BoxGeometry(.2,.2,1.15),0,-.1,0),
+      gPart(new THREE.CylinderGeometry(.29,.29,.2,10),0,0,0,Math.PI/2)]);
+    var count=5;
+    var body=new THREE.InstancedMesh(bodyGeo,
+      new THREE.MeshStandardMaterial({color:0xf5b921,roughness:.42,metalness:.06}),count);
+    var windows=new THREE.InstancedMesh(windowGeo,
+      new THREE.MeshStandardMaterial({color:0x24425e,roughness:.22,metalness:.25}),count);
+    var hangers=new THREE.InstancedMesh(hangerGeo,steel,count);
+    body.castShadow=true;
+    [body,windows,hangers].forEach(function(mesh){
+      mesh.frustumCulled=false;summitGroup.add(mesh);
+    });
+    animated.summitGondolas={body:body,windows:windows,hangers:hangers,count:count,lineU:gondolaLineU};
+  })();
+
+  /* lavender backdrop peaks + soft mist for atmospheric depth */
+  (function buildSummitBackdrop(){
+    var base=new THREE.Color(0x7f96e8),mid=new THREE.Color(0xb9c8f7),
+        top=new THREE.Color(0xffffff),tmp=new THREE.Color(),parts=[];
+    function peak(s,u,r,ht){
+      var geo=new THREE.ConeGeometry(r,ht,16,4),pos=geo.attributes.position,col=[];
+      var ph1=srnd()*6.28,ph2=srnd()*6.28;
+      for(var i=0;i<pos.count;i++){
+        var x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i),t=clamp(y/ht+.5,0,1),rad=Math.hypot(x,z);
+        if(rad>1){
+          var a=Math.atan2(z,x);
+          var wob=1+.13*Math.sin(a*3+ph1)+.09*Math.sin(a*6+ph2+t*4);
+          pos.setXYZ(i,x*wob,y+Math.sin(a*4+ph2)*ht*.025*(1-t),z*wob);
+        }
+        if(t<.55)tmp.copy(base).lerp(mid,t/.55);
+        else tmp.copy(mid).lerp(top,smooth((t-.55)/.4));
+        var warmFace=rad>1?Math.max(0,Math.sin(Math.atan2(z,x)-ph1)):0;
+        tmp.lerp(new THREE.Color(0xffd9ae),warmFace*warmFace*t*.38);
+        col.push(tmp.r,tmp.g,tmp.b);
+      }
+      geo.setAttribute("color",new THREE.Float32BufferAttribute(col,3));
+      geo.computeVertexNormals();
+      var p=worldPos(s,u,sampleAt(s).y-70);
+      parts.push({geo:geo,matrix:new THREE.Matrix4().compose(
+        new THREE.Vector3(p.x,p.y+ht*.32,p.z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0,srnd()*6.28,0)),
+        new THREE.Vector3(1,1,.72)),tint:1});
+    }
+    peak(250,-360,230,205);peak(292,390,260,235);peak(130,-470,210,175);
+    peak(95,480,230,190);peak(300,-205,175,155);
+    var peaks=new THREE.Mesh(mergeGeos(parts),
+      new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:1}));
+    summitGroup.add(peaks);
+
+    var mistTex=canvasTex(256,128,function(g){
+      var grad=g.createRadialGradient(128,64,4,128,64,126);
+      grad.addColorStop(0,"rgba(226,232,255,.85)");
+      grad.addColorStop(.55,"rgba(205,216,250,.38)");
+      grad.addColorStop(1,"rgba(205,216,250,0)");
+      g.fillStyle=grad;g.fillRect(0,0,256,128);
+      g.globalCompositeOperation="destination-out";
+      var fade=g.createLinearGradient(0,0,0,128);
+      fade.addColorStop(0,"rgba(0,0,0,1)");fade.addColorStop(.38,"rgba(0,0,0,0)");
+      fade.addColorStop(.62,"rgba(0,0,0,0)");fade.addColorStop(1,"rgba(0,0,0,1)");
+      g.fillStyle=fade;g.fillRect(0,0,256,128);
+    });
+    var mistSpots=[[95,-150,30],[150,165,36],[205,-185,32],[255,175,40],[285,-140,34],[120,215,44],[235,-230,46]];
+    var mist=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),
+      billboardMaterial(mistTex,.32,true,0),mistSpots.length);
+    mistSpots.forEach(function(spot,i){
+      var p=worldPos(spot[0],spot[1],sampleAt(spot[0]).y+spot[2]);
+      mist.setMatrixAt(i,new THREE.Matrix4().compose(p,new THREE.Quaternion(),
+        new THREE.Vector3(150,38,1)));
+      mist.setColorAt(i,new THREE.Color(i%2?0xdde6ff:0xcdd8fb));
+    });
+    mist.instanceMatrix.needsUpdate=true;
+    if(mist.instanceColor)mist.instanceColor.needsUpdate=true;
+    mist.frustumCulled=false;mist.renderOrder=1;summitGroup.add(mist);
+  })();
+
+  /* village dressing from the reference set: START arch + bunting +
+     leaning boards, wooden fences, bridge over a stream, signpost,
+     snow-capped log and two chalets. All outside the safety net,
+     merged into one vertex-coloured draw (+ START sign + stream). */
+  (function buildSummitProps(){
+    var parts=[];
+    var WOOD=[.32,.18,.08],WOOD_D=[.2,.11,.05],SNOW=[.94,.97,1.02],
+        WARM=[1.15,.72,.28],TEAL=[.05,.55,.62],ORANGE=[.95,.38,.08],
+        RED=[.85,.16,.12],YELLOW=[.98,.72,.1],BLUE=[.12,.42,.85],GREEN=[.12,.62,.34];
+    function baseMat(s,u,ry,scale){
+      var p=worldPos(s,u);
+      return new THREE.Matrix4().compose(p,
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0,ry,0)),
+        new THREE.Vector3(scale||1,scale||1,scale||1));
+    }
+    function addPart(base,geo,x,y,z,rx,ry,rz,sx,sy,sz,col){
+      var local=new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(rx||0,ry||0,rz||0)),
+        new THREE.Vector3(sx||1,sy||1,sz||1));
+      parts.push({geo:geo,matrix:new THREE.Matrix4().multiplyMatrices(base,local),
+        tint:col[0],tintG:col[1],tintB:col[2]});
+    }
+    function box(base,w,h,d,x,y,z,col,rx,ry,rz){
+      addPart(base,new THREE.BoxGeometry(w,h,d),x,y,z,rx,ry,rz,1,1,1,col);
+    }
+    function bunting(base,x0,x1,y,z){
+      var cols=[RED,YELLOW,GREEN,BLUE,ORANGE];
+      var tri=new THREE.Shape();
+      tri.moveTo(-.32,0);tri.lineTo(.32,0);tri.lineTo(0,-.72);tri.closePath();
+      var triGeo=new THREE.ShapeGeometry(tri);
+      for(var i=0;i<9;i++){
+        var t=i/8,bx=lerp(x0,x1,t),by=y-Math.sin(t*Math.PI)*.45;
+        addPart(base,triGeo,bx,by,z,0,0,0,1,1,1,cols[i%cols.length]);
+      }
+    }
+    function leaningBoard(base,x,z,col,stripe){
+      addPart(base,new THREE.CylinderGeometry(.34,.34,2.5,10),x,1.18,z,.16,0,.1,.82,1,.16,col);
+      box(base,.16,2.1,.06,x,1.18,z-.07,stripe,.16,0,.1);
+    }
+
+    /* START arch beside the piste (posts clear of the riding line) */
+    var archS=58,archBase=baseMat(archS,-(halfWAt(archS)+7),thetaAt(archS),1);
+    [-4.2,4.2].forEach(function(px){
+      box(archBase,.55,6.4,.55,px,3.2,0,WOOD);
+      addPart(archBase,new THREE.SphereGeometry(.48,8,6),px,6.55,0,0,0,0,1,.62,1,SNOW);
+      box(archBase,.9,.35,.9,px,.18,0,WOOD_D);
+    });
+    box(archBase,9.8,1.15,.5,0,6.15,0,WOOD);
+    box(archBase,9.9,.34,.62,0,6.85,0,SNOW);
+    bunting(archBase,-3.9,3.9,5.5,-.32);
+    leaningBoard(archBase,-3.35,-.55,TEAL,YELLOW);
+    leaningBoard(archBase,3.45,-.55,ORANGE,YELLOW);
+    var startSign=new THREE.Mesh(new THREE.PlaneGeometry(7.6,.95),
+      new THREE.MeshBasicMaterial({map:canvasTex(1024,128,function(g){
+        g.fillStyle="#6b4423";g.fillRect(0,0,1024,128);
+        g.fillStyle="#ffffff";g.textAlign="center";g.textBaseline="middle";
+        g.font="900 84px 'Segoe UI',Arial,sans-serif";g.fillText("S T A R T",512,68);
+      }),side:THREE.DoubleSide}));
+    var archP=worldPos(archS,-(halfWAt(archS)+7));
+    startSign.position.copy(archP);startSign.position.y+=6.15;
+    startSign.rotation.y=thetaAt(archS)+Math.PI;
+    summitGroup.add(startSign);
+
+    /* wooden fences outside both nets */
+    for(var fs=44;fs<=272;fs+=16){
+      [-1,1].forEach(function(side){
+        if(side>0&&fs>76&&fs<120)return;   /* cabin view */
+        if(side<0&&fs>44&&fs<72)return;    /* START arch */
+        if(side<0&&fs>160&&fs<200)return;  /* bridge + stream */
+        var fb=baseMat(fs,side*(halfWAt(fs)+3.4),thetaAt(fs),1);
+        [-2.3,2.3].forEach(function(pz){
+          box(fb,.18,1.35,.18,0,.67,pz,WOOD);
+          box(fb,.3,.14,.3,0,1.4,pz,SNOW);
+        });
+        box(fb,.12,.2,4.9,0,1.12,0,WOOD);
+        box(fb,.12,.18,4.9,0,.68,0,WOOD_D);
+        box(fb,.2,.1,4.9,0,1.27,0,SNOW);
+      });
+    }
+
+    /* stream ribbon + arched wooden bridge, left of the piste */
+    (function buildStream(){
+      var pos=[],uv=[],idx=[],rows=0;
+      for(var s=138;s<=228;s+=6){
+        var cu=-(halfWAt(s)+19)+Math.sin(s*.05)*2.2;
+        [-2.75,2.75].forEach(function(off){
+          var p=worldPos(s,cu+off);pos.push(p.x,p.y+.08,p.z);uv.push(off/5.5+.5,s/9);
+        });
+        rows++;
+      }
+      for(var i=0;i<rows-1;i++){var a=i*2;idx.push(a,a+2,a+1,a+1,a+2,a+3);}
+      var geo=new THREE.BufferGeometry();
+      geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+      geo.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
+      geo.setIndex(idx);geo.computeVertexNormals();geo.computeBoundingSphere();
+      var streamTex=canvasTex(128,128,function(g){
+        g.fillStyle="#79c6e6";g.fillRect(0,0,128,128);
+        for(var x=0;x<128;x+=9){
+          g.fillStyle=x%18?"rgba(255,255,255,.5)":"rgba(52,130,180,.4)";
+          g.fillRect(x,0,3,128);
+        }
+      });
+      streamTex.wrapS=streamTex.wrapT=THREE.RepeatWrapping;
+      var stream=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({
+        map:streamTex,roughness:.18,metalness:0,transparent:true,opacity:.9}));
+      stream.receiveShadow=true;summitGroup.add(stream);
+
+      var bs=183,bb=baseMat(bs,-(halfWAt(bs)+19)+Math.sin(bs*.05)*2.2,thetaAt(bs),1);
+      for(var seg=-4;seg<4;seg++){
+        var cx=seg+.5,cy=.75+Math.cos(cx/4.5*Math.PI/2)*.85;
+        box(bb,1.06,.18,3.1,cx,cy,0,WOOD,0,0,-Math.sin(cx/4.5*Math.PI/2)*.32);
+        box(bb,1.06,.1,3.16,cx,cy+.14,0,SNOW,0,0,-Math.sin(cx/4.5*Math.PI/2)*.32);
+      }
+      [-1.45,1.45].forEach(function(rz){
+        for(var px=-4;px<=4;px+=2){
+          var py=.75+Math.cos(px/4.5*Math.PI/2)*.85;
+          box(bb,.14,1.0,.14,px,py+.5,rz,WOOD_D);
+        }
+        for(var seg2=-4;seg2<4;seg2++){
+          var cx2=seg2+.5,cy2=1.75+Math.cos(cx2/4.5*Math.PI/2)*.85;
+          box(bb,1.06,.13,.13,cx2,cy2,rz,WOOD,0,0,-Math.sin(cx2/4.5*Math.PI/2)*.32);
+          box(bb,1.06,.08,.16,cx2,cy2+.1,rz,SNOW,0,0,-Math.sin(cx2/4.5*Math.PI/2)*.32);
+        }
+      });
+    })();
+
+    /* wooden signpost */
+    var signS=132,signBase=baseMat(signS,-(halfWAt(signS)+4.8),thetaAt(signS),1);
+    box(signBase,.22,3.4,.22,0,1.7,0,WOOD_D);
+    addPart(signBase,new THREE.SphereGeometry(.3,8,6),0,3.52,0,0,0,0,1,.6,1,SNOW);
+    [[2.95,.5],[2.35,-.42],[1.75,.28]].forEach(function(board){
+      box(signBase,1.9,.42,.1,0,board[0],0,WOOD,0,board[1],0);
+      box(signBase,1.94,.12,.14,0,board[0]+.27,0,SNOW,0,board[1],0);
+    });
+
+    /* snow-capped log beside the piste */
+    var logS=208,logBase=baseMat(logS,halfWAt(logS)+6.5,thetaAt(logS)+.35,1);
+    addPart(logBase,new THREE.CylinderGeometry(.78,.78,5.2,11),0,.72,0,0,0,Math.PI/2,1,1,1,WOOD);
+    [-2.62,2.62].forEach(function(ex){
+      addPart(logBase,new THREE.CircleGeometry(.72,14),ex,.72,0,0,ex<0?-Math.PI/2:Math.PI/2,0,1,1,1,[.78,.58,.34]);
+    });
+    addPart(logBase,new THREE.SphereGeometry(1,9,6),0,1.32,0,0,0,0,2.45,.42,.82,SNOW);
+
+    /* two village chalets, left side, warm windows */
+    function chalet(s,off,scale){
+      var cb=baseMat(s,-(halfWAt(s)+off),thetaAt(s)-Math.PI/2,scale);
+      box(cb,7.6,.8,6.4,0,.4,0,[.42,.48,.58]);
+      box(cb,7.0,3.4,5.8,0,2.5,0,WOOD);
+      var slopeLen=Math.hypot(4.1,3.1),ang=Math.atan2(3.1,4.1);
+      [-1,1].forEach(function(rs){
+        box(cb,slopeLen,.26,6.7,rs*1.85,5.72,0,WOOD_D,0,0,-rs*ang);
+        box(cb,slopeLen*.99,.36,6.85,rs*1.9,5.94,0,SNOW,0,0,-rs*ang);
+      });
+      var shape=new THREE.Shape();
+      shape.moveTo(-3.5,4.2);shape.lineTo(3.5,4.2);shape.lineTo(0,7.25);shape.closePath();
+      var gableGeo=new THREE.ShapeGeometry(shape);
+      addPart(cb,gableGeo,0,0,2.92,0,0,0,1,1,1,WOOD);
+      addPart(cb,gableGeo,0,0,-2.92,0,Math.PI,0,1,1,1,WOOD);
+      [-2.1,0,2.1].forEach(function(wx){box(cb,1.0,1.2,.1,wx,2.85,2.96,WARM);});
+      box(cb,.85,.95,.1,0,5.35,2.96,WARM);
+      box(cb,1.0,2.1,.12,0,1.85,2.96,WOOD_D);
+      box(cb,5.6,.16,1.25,0,3.72,3.55,WOOD_D);
+      box(cb,5.6,.1,.1,0,4.55,4.12,WOOD);
+      box(cb,.65,1.7,.65,2.2,6.55,-1.1,[.42,.48,.58]);
+      box(cb,.82,.2,.82,2.2,7.48,-1.1,SNOW);
+      leaningBoard(cb,-3.1,3.35,RED,YELLOW);
+      leaningBoard(cb,3.15,3.35,BLUE,SNOW);
+    }
+    chalet(212,30,1.0);
+    chalet(258,33,.88);
+
+    var props=new THREE.Mesh(mergeGeos(parts),
+      new THREE.MeshStandardMaterial({vertexColors:true,roughness:.94,side:THREE.DoubleSide}));
+    props.castShadow=true;props.receiveShadow=true;summitGroup.add(props);
+  })();
+
+  /* measured cost of the test dressing (full instance counts) */
+  var draws=0,tris=0;
+  summitGroup.traverse(function(o){
+    if(o.isMesh||o.isLine||o.isPoints||o.isSprite){
+      draws++;
+      if(o.isMesh&&o.geometry){
+        var g=o.geometry,n=g.index?g.index.count:g.attributes.position.count;
+        tris+=Math.round(n/3)*(o.isInstancedMesh?o.count:1);
+      }
+    }
+  });
+  animated.summitTestStats={range:[0,300],draws:draws,triangles:tris}; /* kept for debug-report compatibility */
+})();
+
+/* ================================================================
+   DREAMY WHOLE MOUNTAIN (300-2,000 m) — extends the approved
+   Summit language section by section, chunked/instanced for mobile:
+   Pine Forest gets the densest drifts + hero pines, warm chalets,
+   fences and a continuing yellow-gondola line; Trick Park stays
+   playful (lodge, bunting, leaning boards, fewer trees, no gondola);
+   Ice Canyon stays distinct (cyan mist/banks, sparse pines, ice
+   markers, one small warm refuge, no fences/gondola); Final Drop
+   returns to village/gondola dressing above the resort finish.
+   Visual only — no obstacles, physics, collision or UI changes.
+   ================================================================ */
+(function buildDreamyWholeMountain(){
+  var assets=animated.dreamyAssets;
+  if(!assets)return;
+  var dreamySeed=20261229;
+  function drnd(){dreamySeed=(dreamySeed*1103515245+12345)%2147483648;return dreamySeed/2147483648;}
+  function drr(a,b){return a+drnd()*(b-a);}
+  var group=new THREE.Group();group.name="Dreamy whole mountain 300-2000m";
+  courseGroup.add(group);
+  var chalets=[[430,-1,30],[655,1,34],[945,-1,34],[1360,1,24],[1715,1,31],[1810,-1,34]];
+  function clearOfChalets(s,u){
+    for(var i=0;i<chalets.length;i++){
+      var c=chalets[i],cu=c[1]*(halfWAt(c[0])+c[2]);
+      if(Math.abs(s-c[0])<18&&Math.abs(u-cu)<16)return false;
+    }
+    return true;
+  }
+  function inGondolaCorridor(s,u){
+    var off=Math.abs(u)-halfWAt(clamp(s,0,COURSE_LEN));
+    return (s>295&&s<745&&u>0&&off>37&&off<54)||
+           (s>1615&&s<1985&&u<0&&off>38&&off<55);
+  }
+
+  /* powder drifts + thick hero pines, one instanced draw each per
+     section chunk; both thin out with graphics quality */
+  var ranges=[
+    {from:300,to:750,mounds:56,pines:26},   /* Pine Forest */
+    {from:750,to:1200,mounds:38,pines:14},  /* Trick Park */
+    {from:1200,to:1600,mounds:26,pines:6},  /* Ice Canyon */
+    {from:1600,to:2030,mounds:46,pines:20}  /* Final Drop */
+  ];
+  ranges.forEach(function(range){
+    var canyon=range.from===1200;
+    var moundSpots=[],guard=0;
+    while(moundSpots.length<range.mounds&&guard++<range.mounds*8){
+      var ms=drr(range.from,range.to),mside=drnd()<.5?-1:1;
+      var mu=mside*(halfWAt(clamp(ms,0,COURSE_LEN))+drr(3,canyon?13:30));
+      if(!landmarkClear(ms,mu)||!clearOfChalets(ms,mu)||inGondolaCorridor(ms,mu))continue;
+      moundSpots.push({s:ms,u:mu,sx:drr(2,5.6),sy:drr(.45,1.05),sz:drr(2,5),ry:drnd()*6.28});
+    }
+    var mounds=instanced(new THREE.SphereGeometry(1,8,5),assets.snowMat,moundSpots,function(m,t,i){
+      m.setMatrixAt(i,mat4Euler(t.s,t.u,canyon?-.85:.04,0,t.ry,0,canyon?t.sx*.82:t.sx,canyon?t.sy*.55:t.sy,t.sz));
+      m.setColorAt(i,canyon?new THREE.Color(0xd8f2fb):assets.snowTints[Math.floor(drnd()*assets.snowTints.length)]);
+    },false,true,group);
+    mounds.receiveShadow=true;
+
+    var pineSpots=[];guard=0;
+    while(pineSpots.length<range.pines&&guard++<range.pines*10){
+      var ps=drr(range.from+8,range.to-8),pside=drnd()<.5?-1:1,poff;
+      if(canyon)poff=drr(8,18);
+      else if(drnd()<.78)poff=drr(6,17);
+      else poff=drr(52,60); /* beyond gondola corridors */
+      var pu=pside*(halfWAt(clamp(ps,0,COURSE_LEN))+poff);
+      if(!landmarkClear(ps,pu)||!clearOfChalets(ps,pu)||inGondolaCorridor(ps,pu))continue;
+      if(ps>1865&&Math.abs(pu)<halfWAt(ps)+36)continue; /* resort clearing */
+      pineSpots.push({s:ps,u:pu,sc:drr(.9,1.55),w:drr(.88,1.16),ry:drnd()*6.28});
+    }
+    var pineTints=[0xffffff,0xeef4ff,0xe4f0e8].map(function(c){return new THREE.Color(c);});
+    var pines=instanced(assets.pineGeoLow||assets.pineGeo,assets.pineMat,pineSpots,function(m,t,i){
+      m.setMatrixAt(i,mat4Euler(t.s,t.u,-.12,0,t.ry,0,t.sc*t.w,t.sc,t.sc*t.w));
+      m.setColorAt(i,canyon?new THREE.Color(0xdff4ff):pineTints[Math.floor(drnd()*pineTints.length)]);
+    },true,true,group);
+    pines.receiveShadow=true;
+  });
+
+  /* lavender backdrop peaks + soft mist for atmospheric depth */
+  (function buildDreamyBackdrop(){
+    var parts=[];
+    function peak(s,u,r,ht,canyon){
+      var geo=new THREE.ConeGeometry(r,ht,14,4),pos=geo.attributes.position,col=[];
+      var base=new THREE.Color(canyon?0x4f92d2:0x6f86dc),
+          mid=new THREE.Color(canyon?0x9fd4f2:0xa9bcf4),
+          top=new THREE.Color(0xffffff),tmp=new THREE.Color();
+      var ph1=drnd()*6.28,ph2=drnd()*6.28;
+      for(var i=0;i<pos.count;i++){
+        var x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i),t=clamp(y/ht+.5,0,1),rad=Math.hypot(x,z);
+        if(rad>1){
+          var a=Math.atan2(z,x);
+          var wob=1+.13*Math.sin(a*3+ph1)+.09*Math.sin(a*6+ph2+t*4);
+          pos.setXYZ(i,x*wob,y+Math.sin(a*4+ph2)*ht*.025*(1-t),z*wob);
+        }
+        if(t<.55)tmp.copy(base).lerp(mid,t/.55);
+        else tmp.copy(mid).lerp(top,smooth((t-.55)/.4));
+        var warmFace=rad>1?Math.max(0,Math.sin(Math.atan2(z,x)-ph1)):0;
+        tmp.lerp(new THREE.Color(0xffd9ae),warmFace*warmFace*t*(canyon?.14:.34));
+        col.push(tmp.r,tmp.g,tmp.b);
+      }
+      geo.setAttribute("color",new THREE.Float32BufferAttribute(col,3));
+      geo.computeVertexNormals();
+      var p=worldPos(s,u,sampleAt(s).y-70);
+      parts.push({geo:geo,matrix:new THREE.Matrix4().compose(
+        new THREE.Vector3(p.x,p.y+ht*.32,p.z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0,drnd()*6.28,0)),
+        new THREE.Vector3(1,1,.72)),tint:1});
+    }
+    [[430,-390,240,205,0],[560,420,260,225,0],[700,-360,220,190,0],
+     [900,430,250,210,0],[1080,-410,235,195,0],
+     [1300,-330,220,210,1],[1470,350,240,225,1],
+     [1650,-420,260,230,0],[1830,430,270,240,0],[1970,-390,240,215,0]
+    ].forEach(function(p){peak(p[0],p[1],p[2],p[3],!!p[4]);});
+    group.add(new THREE.Mesh(mergeGeos(parts),
+      new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:1})));
+
+    var mistTex=canvasTex(256,128,function(g){
+      var grad=g.createRadialGradient(128,64,4,128,64,126);
+      grad.addColorStop(0,"rgba(226,232,255,.85)");
+      grad.addColorStop(.55,"rgba(205,216,250,.38)");
+      grad.addColorStop(1,"rgba(205,216,250,0)");
+      g.fillStyle=grad;g.fillRect(0,0,256,128);
+      g.globalCompositeOperation="destination-out";
+      var fade=g.createLinearGradient(0,0,0,128);
+      fade.addColorStop(0,"rgba(0,0,0,1)");fade.addColorStop(.38,"rgba(0,0,0,0)");
+      fade.addColorStop(.62,"rgba(0,0,0,0)");fade.addColorStop(1,"rgba(0,0,0,1)");
+      g.fillStyle=fade;g.fillRect(0,0,256,128);
+    });
+    var mistSpots=[];
+    for(var s=340;s<1985;s+=82){
+      var canyon=s>1200&&s<1600,park=s>=750&&s<=1200;
+      if(park&&mistSpots.length%2===0)continue; /* park stays clearer/brighter */
+      mistSpots.push({s:s,side:(mistSpots.length%2?-1:1),
+        off:canyon?drr(92,132):drr(145,220),y:drr(26,42),canyon:canyon,park:park});
+    }
+    var mist=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),
+      billboardMaterial(mistTex,.3,true,0),mistSpots.length);
+    mistSpots.forEach(function(spot,i){
+      var p=worldPos(spot.s,spot.side*spot.off,sampleAt(spot.s).y+spot.y);
+      mist.setMatrixAt(i,new THREE.Matrix4().compose(p,new THREE.Quaternion(),
+        new THREE.Vector3(spot.canyon?128:168,spot.canyon?30:40,1)));
+      mist.setColorAt(i,new THREE.Color(spot.canyon?0xcdf0fc:(spot.park?0xe8dcff:0xdde6ff)));
+    });
+    mist.instanceMatrix.needsUpdate=true;
+    if(mist.instanceColor)mist.instanceColor.needsUpdate=true;
+    mist.frustumCulled=false;mist.renderOrder=1;group.add(mist);
+  })();
+
+  /* village / park / canyon props merged into ONE vertex-coloured
+     draw: fences, chalets, lodge, refuge, boards, signposts, logs */
+  (function buildDreamyProps(){
+    var parts=[];
+    var WOOD=[.32,.18,.08],WOOD_D=[.2,.11,.05],SNOW=[.94,.97,1.02],
+        WARM=[1.15,.72,.28],STONE=[.42,.48,.58],ICE=[.55,.85,.98],
+        TEAL=[.05,.55,.62],ORANGE=[.95,.38,.08],RED=[.85,.16,.12],
+        YELLOW=[.98,.72,.1],BLUE=[.12,.42,.85],GREEN=[.12,.62,.34],
+        PURPLE=[.48,.25,.63];
+    function baseMat(s,u,ry,scale){
+      var p=worldPos(s,u);
+      return new THREE.Matrix4().compose(p,
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0,ry,0)),
+        new THREE.Vector3(scale||1,scale||1,scale||1));
+    }
+    function addPart(base,geo,x,y,z,rx,ry,rz,sx,sy,sz,col){
+      var local=new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(rx||0,ry||0,rz||0)),
+        new THREE.Vector3(sx||1,sy||1,sz||1));
+      parts.push({geo:geo,matrix:new THREE.Matrix4().multiplyMatrices(base,local),
+        tint:col[0],tintG:col[1],tintB:col[2]});
+    }
+    function box(base,w,h,d,x,y,z,col,rx,ry,rz){
+      addPart(base,new THREE.BoxGeometry(w,h,d),x,y,z,rx,ry,rz,1,1,1,col);
+    }
+    function bunting(base,x0,x1,y,z){
+      var cols=[RED,YELLOW,GREEN,BLUE,ORANGE,PURPLE];
+      var tri=new THREE.Shape();
+      tri.moveTo(-.32,0);tri.lineTo(.32,0);tri.lineTo(0,-.72);tri.closePath();
+      var triGeo=new THREE.ShapeGeometry(tri);
+      for(var i=0;i<9;i++){
+        var t=i/8,bx=lerp(x0,x1,t),by=y-Math.sin(t*Math.PI)*.45;
+        addPart(base,triGeo,bx,by,z,0,0,0,1,1,1,cols[i%cols.length]);
+      }
+    }
+    function leaningBoard(base,x,z,col,stripe){
+      addPart(base,new THREE.CylinderGeometry(.34,.34,2.5,10),x,1.18,z,.16,0,.1,.82,1,.16,col);
+      box(base,.16,2.1,.06,x,1.18,z-.07,stripe,.16,0,.1);
+    }
+    function fenceRun(from,to,step){
+      for(var fs=from;fs<=to;fs+=step){
+        [-1,1].forEach(function(side){
+          var fb=baseMat(fs,side*(halfWAt(fs)+3.4),thetaAt(fs),1);
+          [-2.3,2.3].forEach(function(pz){
+            box(fb,.18,1.35,.18,0,.67,pz,WOOD);
+            box(fb,.3,.14,.3,0,1.4,pz,SNOW);
+          });
+          box(fb,.12,.2,4.9,0,1.12,0,WOOD);
+          box(fb,.12,.18,4.9,0,.68,0,WOOD_D);
+          box(fb,.2,.1,4.9,0,1.27,0,SNOW);
+        });
+      }
+    }
+    fenceRun(340,724,32);    /* Pine Forest */
+    fenceRun(782,1166,38);   /* Trick Park */
+    fenceRun(1642,1958,32);  /* Final Drop village run-in */
+    /* Ice Canyon: cyan ice markers instead of wooden fences */
+    for(var is=1236;is<=1572;is+=36){
+      [-1,1].forEach(function(side){
+        var ib=baseMat(is,side*(halfWAt(is)+2.6),thetaAt(is),1);
+        box(ib,.2,1.55,.2,0,.77,0,ICE);
+        addPart(ib,new THREE.SphereGeometry(.3,8,6),0,1.62,0,0,0,0,1,.62,1,SNOW);
+      });
+    }
+    function chalet(s,side,off,scale,wall,roof,boards){
+      var cb=baseMat(s,side*(halfWAt(s)+off),thetaAt(s)+side*Math.PI/2,scale);
+      box(cb,7.6,.8,6.4,0,.4,0,STONE);
+      box(cb,7.0,3.4,5.8,0,2.5,0,wall);
+      var slopeLen=Math.hypot(4.1,3.1),ang=Math.atan2(3.1,4.1);
+      [-1,1].forEach(function(rs){
+        box(cb,slopeLen,.26,6.7,rs*1.85,5.72,0,roof,0,0,-rs*ang);
+        box(cb,slopeLen*.99,.36,6.85,rs*1.9,5.94,0,SNOW,0,0,-rs*ang);
+      });
+      var shape=new THREE.Shape();
+      shape.moveTo(-3.5,4.2);shape.lineTo(3.5,4.2);shape.lineTo(0,7.25);shape.closePath();
+      var gableGeo=new THREE.ShapeGeometry(shape);
+      addPart(cb,gableGeo,0,0,2.92,0,0,0,1,1,1,wall);
+      addPart(cb,gableGeo,0,0,-2.92,0,Math.PI,0,1,1,1,wall);
+      [-2.1,0,2.1].forEach(function(wx){box(cb,1.0,1.2,.1,wx,2.85,2.96,WARM);});
+      box(cb,.85,.95,.1,0,5.35,2.96,WARM);
+      box(cb,1.0,2.1,.12,0,1.85,2.96,WOOD_D);
+      box(cb,5.6,.16,1.25,0,3.72,3.55,WOOD_D);
+      box(cb,5.6,.1,.1,0,4.55,4.12,WOOD);
+      box(cb,.65,1.7,.65,2.2,6.55,-1.1,STONE);
+      box(cb,.82,.2,.82,2.2,7.48,-1.1,SNOW);
+      if(boards){
+        leaningBoard(cb,-3.1,3.35,boards[0],YELLOW);
+        leaningBoard(cb,3.15,3.35,boards[1],SNOW);
+      }
+      return cb;
+    }
+    chalet(430,-1,30,.95,WOOD,WOOD_D,[TEAL,ORANGE]);
+    chalet(655,1,34,.9,WOOD,WOOD_D,[RED,BLUE]);
+    var lodge=chalet(945,-1,34,1.15,WOOD,PURPLE,[ORANGE,TEAL]);
+    bunting(lodge,-3.4,3.4,4.75,3.35);
+    chalet(1360,1,24,.72,STONE,ICE,[BLUE,TEAL]); /* canyon refuge */
+    chalet(1715,1,31,1.0,WOOD,WOOD_D,[RED,BLUE]);
+    chalet(1810,-1,34,.92,WOOD,WOOD_D,[TEAL,YELLOW]);
+    /* wooden signposts + snow-capped logs */
+    [[520,-1],[980,1],[1450,-1],[1780,1]].forEach(function(sp){
+      var sb=baseMat(sp[0],sp[1]*(halfWAt(sp[0])+4.8),thetaAt(sp[0]),1);
+      box(sb,.22,3.4,.22,0,1.7,0,sp[0]===1450?ICE:WOOD_D);
+      addPart(sb,new THREE.SphereGeometry(.3,8,6),0,3.52,0,0,0,0,1,.6,1,SNOW);
+      [[2.95,.5],[2.35,-.42],[1.75,.28]].forEach(function(board){
+        box(sb,1.9,.42,.1,0,board[0],0,WOOD,0,board[1],0);
+        box(sb,1.94,.12,.14,0,board[0]+.27,0,SNOW,0,board[1],0);
+      });
+    });
+    [[610,1],[1120,-1],[1745,-1]].forEach(function(lg){
+      var lb=baseMat(lg[0],lg[1]*(halfWAt(lg[0])+6.5),thetaAt(lg[0])+.35,1);
+      addPart(lb,new THREE.CylinderGeometry(.78,.78,5.2,11),0,.72,0,0,0,Math.PI/2,1,1,1,WOOD);
+      [-2.62,2.62].forEach(function(ex){
+        addPart(lb,new THREE.CircleGeometry(.72,14),ex,.72,0,0,ex<0?-Math.PI/2:Math.PI/2,0,1,1,1,[.78,.58,.34]);
+      });
+      addPart(lb,new THREE.SphereGeometry(1,9,6),0,1.32,0,0,0,0,2.45,.42,.82,SNOW);
+    });
+    var props=new THREE.Mesh(mergeGeos(parts),
+      new THREE.MeshStandardMaterial({vertexColors:true,roughness:.94,side:THREE.DoubleSide}));
+    props.castShadow=true;props.receiveShadow=true;group.add(props);
+  })();
+
+  /* yellow gondolas continue through Pine Forest and return on the
+     Final Drop; Trick Park + Ice Canyon deliberately have none.
+     Towers/cables/cabins are batched: 2 + 1 + 3 draws total. */
+  (function buildDreamyGondolas(){
+    var lines=[
+      {from:305,to:735,side:1,off:45,count:7,phase:.13},
+      {from:1625,to:1975,side:-1,off:46,count:6,phase:.47}
+    ];
+    lines.forEach(function(line){
+      line.lineU=function(s){return line.side*(halfWAt(s)+line.off);};
+    });
+    var steel=new THREE.MeshStandardMaterial({color:0x54687c,roughness:.5,metalness:.55});
+    var towerGrp=new THREE.Group();
+    lines.forEach(function(line){
+      var towerCount=5;
+      for(var ti=0;ti<towerCount;ti++){
+        var s=line.from+18+(line.to-line.from-36)*ti/(towerCount-1);
+        var u=line.lineU(s),p=worldPos(s,u);
+        var tower=new THREE.Mesh(new THREE.CylinderGeometry(.32,.48,11.5,7),steel);
+        tower.position.set(p.x,p.y+5.75,p.z);tower.castShadow=true;towerGrp.add(tower);
+        var arm=new THREE.Mesh(new THREE.BoxGeometry(5.6,.35,.35),steel);
+        arm.position.set(p.x,p.y+11.35,p.z);arm.rotation.y=thetaAt(s);towerGrp.add(arm);
+        var cap=new THREE.Mesh(new THREE.BoxGeometry(5.7,.18,.52),assets.snowMat);
+        cap.position.set(p.x,p.y+11.62,p.z);cap.rotation.y=thetaAt(s);towerGrp.add(cap);
+      }
+    });
+    group.add(mergeStaticGroup(towerGrp));
+    var cablePts=[];
+    lines.forEach(function(line){
+      [-2.2,2.2].forEach(function(off){
+        var prev=null;
+        for(var s=line.from;s<=line.to;s+=10){
+          var u=line.lineU(s);
+          var pt=worldPos(s,u+line.side*off,heightAt(s,u)+11.45);
+          if(prev)cablePts.push(prev,pt);
+          prev=pt;
+        }
+      });
+    });
+    var cables=new THREE.LineSegments(
+      new THREE.BufferGeometry().setFromPoints(cablePts),
+      new THREE.LineBasicMaterial({color:0x46586e}));
+    cables.geometry.computeBoundingSphere();group.add(cables);
+    function gPart(geo,x,y,z,rx){
+      return{geo:geo,matrix:new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(rx||0,0,0)),new THREE.Vector3(1,1,1)),tint:1};
+    }
+    var bodyGeo=mergeGeos([
+      gPart(new THREE.BoxGeometry(2.25,2.15,2.05),0,-3.15,0),
+      gPart(new THREE.BoxGeometry(2.48,.3,2.28),0,-1.95,0),
+      gPart(new THREE.BoxGeometry(1.9,.38,1.75),0,-4.38,0)]);
+    var windowGeo=mergeGeos([gPart(new THREE.BoxGeometry(2.33,.85,2.13),0,-2.8,0)]);
+    var hangerGeo=mergeGeos([
+      gPart(new THREE.CylinderGeometry(.07,.07,1.95,6),0,-.98,0),
+      gPart(new THREE.BoxGeometry(.2,.2,1.15),0,-.1,0),
+      gPart(new THREE.CylinderGeometry(.29,.29,.2,10),0,0,0,Math.PI/2)]);
+    var total=0;
+    lines.forEach(function(line){line.startIndex=total;total+=line.count;});
+    var body=new THREE.InstancedMesh(bodyGeo,
+      new THREE.MeshStandardMaterial({color:0xf5b921,roughness:.42,metalness:.06}),total);
+    var windows=new THREE.InstancedMesh(windowGeo,
+      new THREE.MeshStandardMaterial({color:0x24425e,roughness:.22,metalness:.25}),total);
+    var hangers=new THREE.InstancedMesh(hangerGeo,steel,total);
+    body.castShadow=true;
+    [body,windows,hangers].forEach(function(mesh){
+      mesh.frustumCulled=false;group.add(mesh);
+    });
+    animated.dreamyGondolas={body:body,windows:windows,hangers:hangers,lines:lines};
+  })();
+
+  var draws=0,tris=0,instances=0;
+  group.traverse(function(o){
+    if(o.isMesh||o.isLine||o.isLineSegments||o.isPoints||o.isSprite){
+      draws++;
+      if(o.isInstancedMesh)instances+=o.count;
+      if(o.isMesh&&o.geometry){
+        var g=o.geometry,n=g.index?g.index.count:g.attributes.position.count;
+        tris+=Math.round(n/3)*(o.isInstancedMesh?o.count:1);
+      }
+    }
+  });
+  animated.dreamyStats={range:[300,2000],draws:draws,triangles:tris,instances:instances,
+    summit:animated.summitTestStats,
+    totalDraws:draws+(animated.summitTestStats?animated.summitTestStats.draws:0),
+    totalTriangles:tris+(animated.summitTestStats?animated.summitTestStats.triangles:0)};
+})();
+
 function animateScenery(dt,now){
   var calm=reducedMotion?.35:1;
   animated.liftT+=dt*7;
@@ -1733,6 +2579,49 @@ function animateScenery(dt,now){
     animated.chairMeshes.frame.instanceMatrix.needsUpdate=true;
     animated.chairMeshes.seat.instanceMatrix.needsUpdate=true;
     animated.chairMeshes.rider.instanceMatrix.needsUpdate=true;
+  }
+  if(animated.summitGondolas){
+    var sg=animated.summitGondolas,gLoop=470,gm=new THREE.Matrix4(),
+        gq=new THREE.Quaternion(),ge=new THREE.Euler(),gs1=new THREE.Vector3(1,1,1);
+    for(var gi=0;gi<sg.count;gi++){
+      var gDist=(now*.0045*calm+gi*gLoop/sg.count)%gLoop,gS,gOff,gDir;
+      if(gDist<235){gS=60+gDist;gOff=-2.2;gDir=1;}
+      else{gS=295-(gDist-235);gOff=2.2;gDir=-1;}
+      var gEnd=Math.min(gDist,Math.abs(gDist-235),gLoop-gDist);
+      gOff*=smooth(gEnd/28);
+      var gLineU=sg.lineU(gS);
+      var gPos=worldPos(gS,gLineU+gOff,heightAt(gS,gLineU)+11.45);
+      gq.setFromEuler(ge.set(0,thetaAt(gS)+(gDir<0?Math.PI:0),Math.sin(now*.001+gi*1.7)*.025*calm));
+      gm.compose(gPos,gq,gs1);
+      sg.body.setMatrixAt(gi,gm);sg.windows.setMatrixAt(gi,gm);sg.hangers.setMatrixAt(gi,gm);
+    }
+    sg.body.instanceMatrix.needsUpdate=true;
+    sg.windows.instanceMatrix.needsUpdate=true;
+    sg.hangers.instanceMatrix.needsUpdate=true;
+  }
+  if(animated.dreamyGondolas){
+    var dg=animated.dreamyGondolas,dm=new THREE.Matrix4(),
+        dq=new THREE.Quaternion(),de=new THREE.Euler(),ds1=new THREE.Vector3(1,1,1);
+    dg.lines.forEach(function(line){
+      var span=line.to-line.from,gLoop=span*2;
+      for(var gi=0;gi<line.count;gi++){
+        var gDist=(now*.0045*calm+line.phase*gLoop+gi*gLoop/line.count)%gLoop,gS,gOff,gDir;
+        if(gDist<span){gS=line.from+gDist;gOff=-2.2;gDir=1;}
+        else{gS=line.to-(gDist-span);gOff=2.2;gDir=-1;}
+        var gEnd=Math.min(gDist,Math.abs(gDist-span),gLoop-gDist);
+        gOff*=smooth(gEnd/28);
+        var gLineU=line.lineU(gS);
+        var gPos=worldPos(gS,gLineU+line.side*gOff,heightAt(gS,gLineU)+11.45);
+        dq.setFromEuler(de.set(0,thetaAt(gS)+(gDir<0?Math.PI:0),
+          Math.sin(now*.001+gi*1.7+line.phase*9)*.025*calm));
+        dm.compose(gPos,dq,ds1);
+        var idx=line.startIndex+gi;
+        dg.body.setMatrixAt(idx,dm);dg.windows.setMatrixAt(idx,dm);dg.hangers.setMatrixAt(idx,dm);
+      }
+    });
+    dg.body.instanceMatrix.needsUpdate=true;
+    dg.windows.instanceMatrix.needsUpdate=true;
+    dg.hangers.instanceMatrix.needsUpdate=true;
   }
   animated.banners.forEach(function(b){
     b.grp.rotation.y=b.baseRot+Math.sin(now*.0022+b.phase)*.09*calm;
@@ -1871,25 +2760,97 @@ function endlessShared(){
   var postGeo=new THREE.CylinderGeometry(.045,.045,1.55,5);
   var poleGeo=new THREE.CylinderGeometry(.05,.05,3.1,5);
   var flagGeo=new THREE.PlaneGeometry(1.3,.72);flagGeo.translate(.65,0,0);
-  [trunkGeo,coneGeo,cone2Geo,rockGeo,bushGeo,bankGeo,postGeo,poleGeo,flagGeo]
+  /* dreamy Endless dressing: shared hero pine / chalet / gondola /
+     tower / mist assets, instanced per chunk and never disposed */
+  var dreamyAssets=animated.dreamyAssets;
+  var pineGeo=dreamyAssets?(dreamyAssets.pineGeoLow||dreamyAssets.pineGeo):coneGeo;
+  var mistGeo=new THREE.PlaneGeometry(1,1);
+  function tintPart(geo,x,y,z,rx,ry,rz,col){
+    return{geo:geo,matrix:new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(rx||0,ry||0,rz||0)),
+      new THREE.Vector3(1,1,1)),tint:col[0],tintG:col[1],tintB:col[2]};
+  }
+  var WOOD=[.32,.18,.08],WOOD_D=[.2,.11,.05],SNOW=[.94,.97,1.02],
+      WARM=[1.15,.72,.28],STONE=[.42,.48,.58],STEEL=[.33,.41,.49],
+      YELLOW=[.96,.73,.13],GLASS=[.14,.26,.37],TEAL=[.05,.55,.62],ORANGE=[.95,.38,.08];
+  var chaletParts=[
+    tintPart(new THREE.BoxGeometry(7.6,.8,6.4),0,.4,0,0,0,0,STONE),
+    tintPart(new THREE.BoxGeometry(7,3.4,5.8),0,2.5,0,0,0,0,WOOD),
+    tintPart(new THREE.BoxGeometry(1,2.1,.12),0,1.85,2.96,0,0,0,WOOD_D),
+    tintPart(new THREE.BoxGeometry(5.6,.16,1.25),0,3.72,3.55,0,0,0,WOOD_D),
+    tintPart(new THREE.BoxGeometry(.65,1.7,.65),2.2,6.55,-1.1,0,0,0,STONE),
+    tintPart(new THREE.BoxGeometry(.82,.2,.82),2.2,7.48,-1.1,0,0,0,SNOW),
+    tintPart(new THREE.CylinderGeometry(.34,.34,2.5,10),-3.1,1.18,3.35,.16,0,.1,TEAL),
+    tintPart(new THREE.CylinderGeometry(.34,.34,2.5,10),3.15,1.18,3.35,.16,0,.1,ORANGE)
+  ];
+  var chaletSlope=Math.hypot(4.1,3.1),chaletAng=Math.atan2(3.1,4.1);
+  [-1,1].forEach(function(rs){
+    chaletParts.push(tintPart(new THREE.BoxGeometry(chaletSlope,.26,6.7),
+      rs*1.85,5.72,0,0,0,-rs*chaletAng,WOOD_D));
+    chaletParts.push(tintPart(new THREE.BoxGeometry(chaletSlope*.99,.36,6.85),
+      rs*1.9,5.94,0,0,0,-rs*chaletAng,SNOW));
+  });
+  var chaletGableShape=new THREE.Shape();
+  chaletGableShape.moveTo(-3.5,4.2);chaletGableShape.lineTo(3.5,4.2);
+  chaletGableShape.lineTo(0,7.25);chaletGableShape.closePath();
+  var chaletGableGeo=new THREE.ShapeGeometry(chaletGableShape);
+  chaletParts.push(tintPart(chaletGableGeo,0,0,2.92,0,0,0,WOOD));
+  chaletParts.push(tintPart(chaletGableGeo,0,0,-2.92,0,Math.PI,0,WOOD));
+  [-2.1,0,2.1].forEach(function(wx){
+    chaletParts.push(tintPart(new THREE.BoxGeometry(1,1.2,.1),wx,2.85,2.96,0,0,0,WARM));
+  });
+  chaletParts.push(tintPart(new THREE.BoxGeometry(.85,.95,.1),0,5.35,2.96,0,0,0,WARM));
+  var chaletGeo=mergeGeos(chaletParts);
+  var gondolaGeo=mergeGeos([
+    tintPart(new THREE.BoxGeometry(2.25,2.15,2.05),0,-3.15,0,0,0,0,YELLOW),
+    tintPart(new THREE.BoxGeometry(2.48,.3,2.28),0,-1.95,0,0,0,0,YELLOW),
+    tintPart(new THREE.BoxGeometry(1.9,.38,1.75),0,-4.38,0,0,0,0,YELLOW),
+    tintPart(new THREE.BoxGeometry(2.33,.85,2.13),0,-2.8,0,0,0,0,GLASS),
+    tintPart(new THREE.CylinderGeometry(.07,.07,1.95,6),0,-.98,0,0,0,0,STEEL),
+    tintPart(new THREE.BoxGeometry(.2,.2,1.15),0,-.1,0,0,0,0,STEEL)
+  ]);
+  var towerGeo=mergeGeos([
+    tintPart(new THREE.CylinderGeometry(.32,.48,11.5,7),0,5.75,0,0,0,0,STEEL),
+    tintPart(new THREE.BoxGeometry(5.6,.35,.35),0,11.35,0,0,0,0,STEEL),
+    tintPart(new THREE.BoxGeometry(5.7,.18,.52),0,11.62,0,0,0,0,SNOW)
+  ]);
+  [trunkGeo,coneGeo,cone2Geo,rockGeo,bushGeo,bankGeo,postGeo,poleGeo,flagGeo,
+   pineGeo,mistGeo,chaletGeo,gondolaGeo,towerGeo]
     .forEach(function(g){g.userData.shared=true;});
+  var mistTex=canvasTex(256,128,function(g){
+    var grad=g.createRadialGradient(128,64,4,128,64,126);
+    grad.addColorStop(0,"rgba(226,232,255,.85)");
+    grad.addColorStop(.55,"rgba(205,216,250,.38)");
+    grad.addColorStop(1,"rgba(205,216,250,0)");
+    g.fillStyle=grad;g.fillRect(0,0,256,128);
+    g.globalCompositeOperation="destination-out";
+    var fade=g.createLinearGradient(0,0,0,128);
+    fade.addColorStop(0,"rgba(0,0,0,1)");fade.addColorStop(.38,"rgba(0,0,0,0)");
+    fade.addColorStop(.62,"rgba(0,0,0,0)");fade.addColorStop(1,"rgba(0,0,0,1)");
+    g.fillStyle=fade;g.fillRect(0,0,256,128);
+  });
   _endlessShared={
-    terrainMat:snowTerrainMaterial(),
+    terrainMat:snowTerrainMaterial(false), /* Endless: same dreamy powder/tracks, ice zones stay glassy */
     netMat:new THREE.MeshBasicMaterial({map:netTexture(),transparent:true,opacity:.92,
       side:THREE.DoubleSide,depthWrite:false,alphaTest:.06}),
     trunkGeo:trunkGeo,coneGeo:coneGeo,cone2Geo:cone2Geo,rockGeo:rockGeo,
     bushGeo:bushGeo,bankGeo:bankGeo,postGeo:postGeo,poleGeo:poleGeo,flagGeo:flagGeo,
+    pineGeo:pineGeo,mistGeo:mistGeo,chaletGeo:chaletGeo,gondolaGeo:gondolaGeo,towerGeo:towerGeo,
+    pineMat:dreamyAssets?dreamyAssets.pineMat:new THREE.MeshStandardMaterial({color:0x1d5234,flatShading:true,roughness:.96}),
+    propMat:new THREE.MeshStandardMaterial({vertexColors:true,roughness:.94,side:THREE.DoubleSide}),
+    mistMat:billboardMaterial(mistTex,.3,true,0),
+    cableMat:new THREE.LineBasicMaterial({color:0x46586e}),
     trunkMat:new THREE.MeshStandardMaterial({color:0x4a3826,roughness:1}),
-    folMat:snowOnTop(new THREE.MeshStandardMaterial({color:0x1d5234,flatShading:true,roughness:.96}),.62),
-    rockMat:snowOnTop(new THREE.MeshStandardMaterial({color:0x67798f,flatShading:true,roughness:.95}),.7),
-    bushMat:snowOnTop(new THREE.MeshStandardMaterial({color:0x1e4d33,flatShading:true,roughness:.96}),.75),
-    bankMat:new THREE.MeshStandardMaterial({color:0xf4f9fd,flatShading:true,roughness:.96}),
+    folMat:snowOnTop(new THREE.MeshStandardMaterial({color:0x1d5234,flatShading:true,roughness:.96}),.8),
+    rockMat:snowOnTop(new THREE.MeshStandardMaterial({color:0x7183a8,flatShading:true,roughness:.95}),.76),
+    bushMat:snowOnTop(new THREE.MeshStandardMaterial({color:0x1e4d33,flatShading:true,roughness:.96}),.86),
+    bankMat:new THREE.MeshStandardMaterial({color:0xffffff,roughness:1}),
     postMat:new THREE.MeshStandardMaterial({color:0xd94f04,roughness:.6}),
     poleMat:new THREE.MeshStandardMaterial({color:0xe85d10,roughness:.6}),
     flagMatA:new THREE.MeshStandardMaterial({color:0xff7a1a,side:THREE.DoubleSide,roughness:.8}),
     flagMatB:new THREE.MeshStandardMaterial({color:0x1488cc,side:THREE.DoubleSide,roughness:.8}),
     iceMat:new THREE.MeshPhysicalMaterial({color:0xa8def2,roughness:.16,metalness:0,transparent:true,opacity:.4,clearcoat:.55,side:THREE.DoubleSide}),
-    peakMat:snowOnTop(new THREE.MeshStandardMaterial({color:0xc9dcee,flatShading:true,roughness:.97}),.75,.45,.85,.02),
+    peakMat:snowOnTop(new THREE.MeshStandardMaterial({color:0x7f96e8,flatShading:true,roughness:.97}),.55,.48,.9,.02),
     lipMat:new THREE.MeshStandardMaterial({color:0xff7a1a,roughness:.5}),
     landMat:new THREE.MeshBasicMaterial({color:0x2e8fd6,transparent:true,opacity:.28,depthWrite:false}),
     railMat:new THREE.MeshStandardMaterial({color:0xc8d6e2,roughness:.28,metalness:.9})
@@ -1969,7 +2930,7 @@ function buildEndlessChunk(ci){
     m.instanceMatrix.needsUpdate=true;
     if(m.instanceColor)m.instanceColor.needsUpdate=true;
     if(m.computeBoundingSphere)m.computeBoundingSphere();
-    m.castShadow=!!shadow;m.receiveShadow=!!shadow;grp.add(m);
+    m.castShadow=!!shadow;m.receiveShadow=!!shadow;grp.add(m);return m;
   }
   var posts=[],poles=[],flagsA=[],flagsB=[],banks=[];
   for(var ps=from+4;ps<to;ps+=8){var phw=halfWAt(ps)-.4;posts.push({s:ps,u:-phw});posts.push({s:ps,u:phw});}
@@ -1978,15 +2939,32 @@ function buildEndlessChunk(ci){
     flagsA.push({s:fs,u:-fhw});flagsB.push({s:fs,u:fhw});}
   for(var bs=from+3;bs<to;bs+=8.5){[-1,1].forEach(function(side){
     banks.push({s:bs,u:side*(halfWAt(bs)+1.15),sc:.8+rng()*.45});});}
+  /* powder drifts share the bank draw: no extra draw call per chunk */
+  for(var dmi=0;dmi<18;dmi++){
+    var dms=from+rng()*200,dmSide=rng()<.5?-1:1,dmIce=segBlend(dms).ice>.5;
+    banks.push({s:dms,u:dmSide*(halfWAt(dms)+3+rng()*(dmIce?10:27)),mound:true,
+      sx:2+rng()*3.6,sy:.45+rng()*.6,sz:2+rng()*3,ry:rng()*6.28,ice:dmIce});
+  }
   inst(sh.postGeo,sh.postMat,posts,function(m,sp,i){m.setMatrixAt(i,mat4At(sp.s,sp.u,.74,0,1));});
   inst(sh.poleGeo,sh.poleMat,poles,function(m,sp,i){m.setMatrixAt(i,mat4At(sp.s,sp.u,1.55,0,1));});
   inst(sh.flagGeo,sh.flagMatA,flagsA,function(m,sp,i){m.setMatrixAt(i,mat4At(sp.s,sp.u,2.72,thetaAt(sp.s)+Math.PI,1));});
   inst(sh.flagGeo,sh.flagMatB,flagsB,function(m,sp,i){m.setMatrixAt(i,mat4At(sp.s,sp.u,2.72,thetaAt(sp.s),1));});
+  var bankTints=[new THREE.Color(0xffffff),new THREE.Color(0xf2f7ff),
+    new THREE.Color(0xe2ecff),new THREE.Color(0xd8f2fb)];
   inst(sh.bankGeo,sh.bankMat,banks,function(m,sp,i){
-    m.setMatrixAt(i,mat4Euler(sp.s,sp.u,.12,0,thetaAt(sp.s),0,1.5*sp.sc,.92*sp.sc,3.9*sp.sc));});
+    if(sp.mound){
+      m.setMatrixAt(i,mat4Euler(sp.s,sp.u,sp.ice?-.7:.04,0,sp.ry,0,sp.sx,sp.ice?sp.sy*.6:sp.sy,sp.sz));
+      m.setColorAt(i,bankTints[sp.ice?3:Math.floor(rng()*3)]);
+    }else{
+      var icy=segBlend(sp.s).ice>.5;
+      m.setMatrixAt(i,mat4Euler(sp.s,sp.u,icy?-.45:-.05,0,thetaAt(sp.s),0,
+        (icy?1.3:2.25)*sp.sc,(icy?.62:.95)*sp.sc,(icy?3.4:4.7)*sp.sc));
+      m.setColorAt(i,bankTints[icy?3:Math.floor(rng()*3)]);
+    }
+  },true);
   /* forest: density follows the segment type, scaled by quality */
   var qScale=qualityTier==="low"?.45:qualityTier==="medium"?.72:1;
-  var treeCount=Math.round(segBlend(from+100).trees*.5*qScale);
+  var treeCount=Math.round(segBlend(from+100).trees*.45*qScale);
   var trees=[];
   for(var ti=0;ti<treeCount;ti++){
     var ts=from+rng()*200,thw=halfWAt(ts),side=rng()<.5?-1:1;
@@ -2005,6 +2983,20 @@ function buildEndlessChunk(ci){
   inst(sh.trunkGeo,sh.trunkMat,trees,function(m,sp,i){m.setMatrixAt(i,mat4At(sp.s,sp.u,1.9*sp.sc,sp.ry,sp.sc));});
   inst(sh.coneGeo,sh.folMat,trees,function(m,sp,i){m.setMatrixAt(i,mat4At(sp.s,sp.u,0,sp.ry,sp.sc));},true);
   inst(sh.cone2Geo,sh.folMat,trees,function(m,sp,i){m.setMatrixAt(i,mat4At(sp.s,sp.u,0,sp.ry,sp.sc));},true);
+  /* thick snow-loaded hero pines: sparse, quality-scaled, one draw */
+  var heroCounts=[8,11,6,3,8];
+  var heroCount=Math.max(2,Math.round(heroCounts[segType]*qScale)),heroPines=[];
+  for(var hpi=0;hpi<heroCount;hpi++){
+    var hps=from+8+rng()*184,hpSide=rng()<.5?-1:1;
+    var hpOff=segType===3?8+rng()*10:(rng()<.78?6+rng()*11:52+rng()*8);
+    heroPines.push({s:hps,u:hpSide*(halfWAt(hps)+hpOff),
+      sc:.9+rng()*.65,w:.88+rng()*.28,ry:rng()*6.28});
+  }
+  var heroTints=[new THREE.Color(0xffffff),new THREE.Color(0xeef4ff),new THREE.Color(0xe4f0e8)];
+  inst(sh.pineGeo,sh.pineMat,heroPines,function(m,sp,i){
+    m.setMatrixAt(i,mat4Euler(sp.s,sp.u,-.12,0,sp.ry,0,sp.sc*sp.w,sp.sc,sp.sc*sp.w));
+    m.setColorAt(i,segType===3?new THREE.Color(0xdff4ff):heroTints[Math.floor(rng()*3)]);
+  },true);
   var rocks=[],bushes=[];
   for(var ri=0;ri<26;ri++){var rs=from+rng()*200,rhw=halfWAt(rs);
     rocks.push({s:rs,u:(rng()<.5?-1:1)*(rhw+1.2+rng()*10),sc:.35+rng()*.9,ry:rng()*6.28});}
@@ -2044,11 +3036,69 @@ function buildEndlessChunk(ci){
   });
   /* distant peaks either side so the horizon never empties */
   [-1,1].forEach(function(side){
-    var ps2=from+40+rng()*120,pu=side*(185+rng()*55),pp=worldPos(ps2,pu);
+    var ps2=from+40+rng()*120,pu=side*(210+rng()*60);
+    var pp=worldPos(ps2,pu,sampleAt(ps2).y-35);
     var peakH=120+rng()*55;
     var peak=new THREE.Mesh(new THREE.ConeGeometry(105+rng()*45,peakH,13,3),sh.peakMat);
-    peak.position.set(pp.x,pp.y+peakH/2-30,pp.z);grp.add(peak);
+    peak.position.set(pp.x,pp.y+peakH/2-25,pp.z);grp.add(peak);
   });
+  /* soft mist banks for atmospheric depth (skipped on Low) */
+  if(qualityTier!=="low"){
+    var mistSpots=[];
+    [35,100,165].forEach(function(off,mi2){
+      var mss=from+off;
+      mistSpots.push({s:mss,side:(ci+mi2)%2?-1:1,off:120+rng()*70,y:26+rng()*16});
+    });
+    var mistMesh=inst(sh.mistGeo,sh.mistMat,mistSpots,function(m,sp,i){
+      var mp=worldPos(sp.s,sp.side*sp.off,sampleAt(sp.s).y+sp.y);
+      m.setMatrixAt(i,new THREE.Matrix4().compose(mp,new THREE.Quaternion(),
+        new THREE.Vector3(segType===3?128:168,segType===3?30:40,1)));
+      m.setColorAt(i,new THREE.Color(segType===3?0xcdf0fc:(segType===2?0xe8dcff:0xdde6ff)));
+    });
+    if(mistMesh)mistMesh.renderOrder=1;
+  }
+  /* occasional warm chalet / lodge / ice refuge, one instanced draw */
+  if(ci%4===2){
+    var chSide=ci%8===2?-1:1,chS=from+100;
+    inst(sh.chaletGeo,sh.propMat,[{s:chS,side:chSide}],function(m,sp,i){
+      var sc=segType===2?1.12:(segType===3?.72:.95);
+      m.setMatrixAt(i,mat4Euler(sp.s,sp.side*(halfWAt(sp.s)+32),0,
+        0,thetaAt(sp.s)+sp.side*Math.PI/2,0,sc,sc,sc));
+      m.setColorAt(i,new THREE.Color(segType===3?0xd8f2fb:(segType===2?0xfff0e0:0xffffff)));
+    },true);
+  }
+  /* occasional yellow-gondola stretch (never on Ice Run chunks):
+     towers + cabins + cables batched into three draws */
+  if(ci%3===1&&segType!==3){
+    var gSide=ci%2?1:-1,gOff=45;
+    var towerSpots=[30,100,170].map(function(off){return{s:from+off};});
+    inst(sh.towerGeo,sh.propMat,towerSpots,function(m,sp,i){
+      m.setMatrixAt(i,mat4Euler(sp.s,gSide*(halfWAt(sp.s)+gOff),0,0,thetaAt(sp.s),0,1,1,1));
+    },true);
+    var cabinSpots=[55,100,145].map(function(off,idx){
+      return{s:from+off,dir:idx%2?-1:1};
+    });
+    inst(sh.gondolaGeo,sh.propMat,cabinSpots,function(m,sp,i){
+      var lineU=gSide*(halfWAt(sp.s)+gOff);
+      var cp=worldPos(sp.s,lineU+gSide*sp.dir*2.2,heightAt(sp.s,lineU)+11.45);
+      m.setMatrixAt(i,new THREE.Matrix4().compose(cp,
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0,thetaAt(sp.s)+(sp.dir<0?Math.PI:0),0)),
+        new THREE.Vector3(1,1,1)));
+    },true);
+    var cablePts=[];
+    [-2.2,2.2].forEach(function(off){
+      var prev=null;
+      for(var cs=from;cs<=to;cs+=10){
+        var lineU=gSide*(halfWAt(cs)+gOff);
+        var pt=worldPos(cs,lineU+gSide*off,heightAt(cs,lineU)+11.45);
+        if(prev)cablePts.push(prev,pt);
+        prev=pt;
+      }
+    });
+    var cables=new THREE.LineSegments(
+      new THREE.BufferGeometry().setFromPoints(cablePts),sh.cableMat);
+    cables.geometry.computeBoundingSphere();grp.add(cables);
+  }
   /* distance board every 500 m */
   if(from%500===0&&from>0){
     var bu=halfWAt(from)-1.6,bp=worldPos(from,bu);
@@ -3879,8 +4929,8 @@ document.addEventListener("visibilitychange",function(){
    instanced tree density. Auto steps tiers by measured frame rate. */
 var QUALITY={
   high:  {pr:1.75,shadow:2048,shadowEvery:2,spray:1.0,snow:650,trees:1.0,detail:1},
-  medium:{pr:1.35,shadow:1024,shadowEvery:3,spray:.6,snow:380,trees:.72,detail:.75},
-  low:   {pr:1.0,shadow:0,shadowEvery:0,spray:.32,snow:160,trees:.45,detail:.35}
+  medium:{pr:1.35,shadow:1024,shadowEvery:3,spray:.6,snow:460,trees:.72,detail:.75},
+  low:   {pr:1.0,shadow:0,shadowEvery:0,spray:.32,snow:240,trees:.45,detail:.35}
 };
 var qualityTier="high",shadowEvery=1;
 function applyQuality(tier){
@@ -3950,6 +5000,52 @@ function perfSample(rawDt,renderMs){
   }
 }
 
+/* Dreamy whole-mountain atmosphere: periwinkle sky/fog, pastel-blue
+   fill, warm sun and gentle falling snow everywhere, with section
+   tints blended smoothly — Trick Park a touch warmer/brighter, Ice
+   Canyon cooler cyan and closer fog, Final Drop warm village light.
+   Endless uses the same language, canyon tint following ice segments. */
+var ATMOS={
+  fog:new THREE.Color(0xc9d4f6),fogPark:new THREE.Color(0xd8d9f4),
+  fogCanyon:new THREE.Color(0xbfe3f5),fogFinal:new THREE.Color(0xd9d2f2),
+  hemi:new THREE.Color(0xc7d2fb),hemiPark:new THREE.Color(0xd2d4fb),
+  hemiCanyon:new THREE.Color(0xbfe6fb),hemiFinal:new THREE.Color(0xd8d0fb),
+  ground:new THREE.Color(0xe6ecff),groundCanyon:new THREE.Color(0xdff4ff),
+  fill:new THREE.Color(0xaebfff),fillPark:new THREE.Color(0xc0b8ff),
+  fillCanyon:new THREE.Color(0x8fd8f2),fillFinal:new THREE.Color(0xb8b0ff),
+  sun:new THREE.Color(0xffe3b8),sunPark:new THREE.Color(0xffdfae),
+  sunCanyon:new THREE.Color(0xe8f4ff),sunFinal:new THREE.Color(0xffd9a8)
+};
+function updateDreamyAtmosphere(){
+  var park=0,canyon=0,final=0;
+  if(ENDLESS){
+    canyon=segBlend(G.s).ice;
+  }else{
+    park=smooth((G.s-720)/70)*(1-smooth((G.s-1160)/70));
+    canyon=smooth((G.s-1170)/70)*(1-smooth((G.s-1570)/70));
+    final=smooth((G.s-1570)/70);
+  }
+  FX.summit.value=1+.12*canyon-.06*park; /* sky shader dreamy mix */
+  scene.fog.color.copy(ATMOS.fog).lerp(ATMOS.fogPark,park)
+    .lerp(ATMOS.fogCanyon,canyon).lerp(ATMOS.fogFinal,final);
+  scene.fog.near=205-20*canyon+10*park;
+  scene.fog.far=1320-140*canyon+60*park;
+  hemi.color.copy(ATMOS.hemi).lerp(ATMOS.hemiPark,park)
+    .lerp(ATMOS.hemiCanyon,canyon).lerp(ATMOS.hemiFinal,final);
+  hemi.groundColor.copy(ATMOS.ground).lerp(ATMOS.groundCanyon,canyon);
+  hemi.intensity=.82+.03*park-.04*canyon;
+  fill.color.copy(ATMOS.fill).lerp(ATMOS.fillPark,park)
+    .lerp(ATMOS.fillCanyon,canyon).lerp(ATMOS.fillFinal,final);
+  fill.intensity=.55+.05*park+.08*canyon;
+  sun.color.copy(ATMOS.sun).lerp(ATMOS.sunPark,park)
+    .lerp(ATMOS.sunCanyon,canyon).lerp(ATMOS.sunFinal,final);
+  sun.intensity=2.85+.08*park-.2*canyon+.05*final;
+  renderer.toneMappingExposure=1.27+.02*park-.02*canyon+.01*final;
+  snowfall.material.opacity=.95-.1*park-.05*canyon;
+  snowfall.material.size=.34-.04*park-.04*canyon;
+  snowGeo.setDrawRange(0,QUALITY[qualityTier].snow);
+}
+
 /* ---------------- main loop (fixed-step physics) ---------------- */
 resetRun();menuPose();applyQualitySetting();
 var lastT=performance.now(),acc=0,lastCount=4,frameNo=0;
@@ -4002,6 +5098,7 @@ function frame(now){
     }
     snowGeo.attributes.position.needsUpdate=true;
     updateRiderAndCamera(dt,now);
+    updateDreamyAtmosphere();
     if(shadowEvery>0&&(frameNo++%shadowEvery)===0)renderer.shadowMap.needsUpdate=true;
     renderer.info.reset();
     var renderT0=performance.now();
@@ -4060,7 +5157,7 @@ if(/[?&]debug=1(&|#|$)/.test(window.location.search+window.location.hash))(funct
     return JSON.stringify({game:"SnowRush",when:new Date().toISOString(),
       device:{model:model.trim(),userAgent:navigator.userAgent,gpu:gpu,
         screen:window.innerWidth+"x"+window.innerHeight,dpr:window.devicePixelRatio},
-      graphics:{tier:qualityTier,drawCalls:perf.draws,triangles:perf.tris},
+      graphics:{tier:qualityTier,drawCalls:perf.draws,triangles:perf.tris,summitTest:animated.summitTestStats},
       performance:{course:stats(frames.course),endless:stats(frames.endless),stalls:stalls},
       events:events},null,1);
   }
@@ -4106,7 +5203,8 @@ window.__snowRush=window.__snowSurfing={
   respawn:function(){emergencyRespawn("Probe respawn check");},
   rider:function(kind){return setRiderKind(kind);},
   perf:function(){return{fps:perf.fps,frameMs:perf.frameMs,renderMs:perf.renderMs,
-    drawCalls:perf.draws,triangles:perf.tris,quality:qualityTier,
+    drawCalls:perf.draws,triangles:perf.tris,quality:qualityTier,summitTest:animated.summitTestStats,
+    dreamy:animated.dreamyStats,
     pixelRatio:renderer.getPixelRatio(),shadowMap:sun.castShadow?sun.shadow.mapSize.x:0};},
   /* godogen capture hook: advance one fixed step and render */
   step:function(dt,render,camDt){dt=dt||1/30;if(G.mode==="riding"){stepPhysics(dt);if(render!==false)updateHUD();}if(render===false)return;syncAirborne();updateSpray(camDt||dt);updateRiderAndCamera(camDt||dt,performance.now());renderer.shadowMap.needsUpdate=true;renderer.render(scene,camera);}
