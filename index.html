@@ -2983,7 +2983,7 @@ function stepPhysics(dt){
       if(G.s>r.from-2&&G.s<r.to&&Math.abs(G.u-r.u)<1.7&&Math.abs(G.y-(heightAt(G.s,r.u)+.78))<1.15)caught=r;
     });
     if(caught){
-      G.grind=caught;G.grindScore=0;G.air=false;G.u=caught.u;G.phi=0;clearTricks(false);
+      input.jumpRelease=false;G.grind=caught;G.grindScore=0;G.air=false;G.u=caught.u;G.phi=0;clearTricks(false);
       beep(1180,.14,"square",.07);trickFeed(caught.name+" — grinding!");
     }else if(G.y<=groundY&&G.vy<0){
       G.y=groundY;G.air=false;
@@ -3096,7 +3096,7 @@ function stepPhysics(dt){
     /* ride onto a rail (approach wedge makes this forgiving) */
     if(!G.air)railsNear(G.s).forEach(function(r){
       if(G.s>r.from-4&&G.s<r.to-3&&Math.abs(G.u-r.u)<1.9&&speed>7&&!G.grind){
-        G.grind=r;G.grindScore=0;G.u=r.u;G.phi=0;G.vu=0;
+        input.jumpRelease=false;G.grind=r;G.grindScore=0;G.u=r.u;G.phi=0;G.vu=0;
         beep(1180,.14,"square",.07);trickFeed(r.name+" — grinding!");
       }
     });
@@ -3843,6 +3843,74 @@ function frame(now){
 document.getElementById("loadNote").style.display="none";
 ["btnRide","btnEndless"].forEach(function(id){document.getElementById(id).disabled=false;});
 renderer.setAnimationLoop(frame);
+/* ---- playtest report, only with ?debug=1 ----
+   Watches game state from its own frame loop and never changes it.
+   Nothing is sent anywhere: the report is copied by the tester. */
+if(/[?&]debug=1(&|#|$)/.test(window.location.search+window.location.hash))(function(){
+  var frames={course:[],endless:[]},events=[],stalls=0,last=performance.now();
+  var prev={air:false,grind:false,crash:0,landing:null,respawns:0,mode:"",tier:""},model="";
+  try{navigator.userAgentData.getHighEntropyValues(["model","platformVersion"]).then(function(d){
+    model=(d.model||"")+" "+(d.platform||"")+" "+(d.platformVersion||"");});}catch(e){}
+  var gpu="unknown";
+  try{var gl=document.createElement("canvas").getContext("webgl"),ext=gl.getExtension("WEBGL_debug_renderer_info");
+    if(ext)gpu=gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);}catch(e){}
+  function log(type,data){
+    data.type=type;data.mode=ENDLESS?"endless":"course";data.s=Math.round(G.s);
+    events.push(data);if(events.length>300)events.shift();
+  }
+  function watch(now){
+    var ms=now-last;last=now;
+    if(G.mode==="riding"&&prev.mode==="riding"){
+      if(ms>1000)stalls++;
+      else{var f=frames[ENDLESS?"endless":"course"];f.push(ms);if(f.length>36000)f.shift();}
+    }
+    if(qualityTier!==prev.tier)log("graphics",{tier:qualityTier});
+    if(G.air&&!prev.air)log("takeoff",{kmh:Math.round(Math.hypot(G.vs,G.vu)*3.6),
+      steer:Math.round((input.right-input.left)*100)/100,fromRail:prev.grind});
+    var landed=G.lastLanding&&G.lastLanding!==prev.landing;
+    if(landed)log("landing",{quality:G.lastLanding.quality,airtime:G.lastLanding.airtime});
+    if(G.crashT>0&&!(prev.crash>0))log("wipeout",{cause:landed?"landing":"obstacle or other"});
+    if(G.respawns>prev.respawns)log("respawn",{});
+    if(G.mode==="finished"&&prev.mode!=="finished")log("finish",{time:Math.round(G.time*10)/10,score:G.score});
+    prev={air:G.air,grind:!!G.grind,crash:G.crashT,landing:G.lastLanding,respawns:G.respawns,mode:G.mode,tier:qualityTier};
+    window.requestAnimationFrame(watch);
+  }
+  function stats(f){
+    if(!f.length)return null;
+    var a=f.slice().sort(function(x,y){return x-y;}),sum=0,slow=0;
+    a.forEach(function(v){sum+=v;if(v>33.4)slow++;});
+    var at=function(q){return Math.round(a[Math.floor((a.length-1)*q)]*10)/10;};
+    return {frames:a.length,avgFps:Math.round(10000*a.length/sum)/10,p95ms:at(.95),p99ms:at(.99),
+      under30fpsPct:Math.round(1000*slow/a.length)/10};
+  }
+  function report(){
+    return JSON.stringify({game:"SnowRush",when:new Date().toISOString(),
+      device:{model:model.trim(),userAgent:navigator.userAgent,gpu:gpu,
+        screen:window.innerWidth+"x"+window.innerHeight,dpr:window.devicePixelRatio},
+      graphics:{tier:qualityTier,drawCalls:perf.draws,triangles:perf.tris},
+      performance:{course:stats(frames.course),endless:stats(frames.endless),stalls:stalls},
+      events:events},null,1);
+  }
+  var btn=document.createElement("button");
+  btn.id="btnReport";btn.type="button";btn.textContent="Copy report";
+  btn.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(6px + env(safe-area-inset-bottom,0px));z-index:9999;padding:8px 12px;border:0;border-radius:8px;background:#111c;color:#fff;font:600 12px sans-serif";
+  var box=document.createElement("textarea");
+  box.id="reportBox";box.readOnly=true;
+  box.style.cssText="display:none;position:fixed;left:8px;right:8px;bottom:48px;height:40vh;z-index:9999;font:11px monospace;user-select:text;-webkit-user-select:text";
+  btn.addEventListener("pointerdown",function(e){e.stopPropagation();});
+  btn.addEventListener("click",function(){
+    btn.blur(); /* so Space does not press it again */
+    if(box.style.display==="block"){box.style.display="none";btn.textContent="Copy report";return;}
+    var text=report();
+    function manual(){box.value=text;box.style.display="block";box.select();btn.textContent="Select all + copy, tap to close";}
+    try{navigator.clipboard.writeText(text).then(function(){
+      btn.textContent="Copied";setTimeout(function(){btn.textContent="Copy report";},1500);},manual);}
+    catch(e){manual();}
+  });
+  document.body.appendChild(box);document.body.appendChild(btn);
+  window.__snowReport=report;
+  window.requestAnimationFrame(watch);
+})();
 /* verification surface: measured spec + live state */
 window.__snowRush=window.__snowSurfing={
   spec:SPEC,
