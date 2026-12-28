@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a2438">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SnowRush">
+<link rel="manifest" href="data:application/octet-stream;base64,ewogICJuYW1lIjogIlNub3dSdXNoIiwKICAic2hvcnRfbmFtZSI6ICJTbm93UnVzaCIsCiAgImRlc2NyaXB0aW9uIjogIlJpZGUgdGhlIGZ1bGwgMiwwMDAgbSBtb3VudGFpbiBvciBlbmRsZXNzIGRvd25oaWxsLiIsCiAgInN0YXJ0X3VybCI6ICIuLi9pbmRleC5odG1sIiwKICAic2NvcGUiOiAiLi4vIiwKICAiZGlzcGxheSI6ICJzdGFuZGFsb25lIiwKICAib3JpZW50YXRpb24iOiAibGFuZHNjYXBlIiwKICAiYmFja2dyb3VuZF9jb2xvciI6ICIjMGEyNDM4IiwKICAidGhlbWVfY29sb3IiOiAiIzBhMjQzOCIsCiAgImljb25zIjogWwogICAgewogICAgICAic3JjIjogImljb24tMTkyLnBuZyIsCiAgICAgICJzaXplcyI6ICIxOTJ4MTkyIiwKICAgICAgInR5cGUiOiAiaW1hZ2UvcG5nIiwKICAgICAgInB1cnBvc2UiOiAiYW55IgogICAgfSwKICAgIHsKICAgICAgInNyYyI6ICJpY29uLTUxMi5wbmciLAogICAgICAic2l6ZXMiOiAiNTEyeDUxMiIsCiAgICAgICJ0eXBlIjogImltYWdlL3BuZyIsCiAgICAgICJwdXJwb3NlIjogImFueSBtYXNrYWJsZSIKICAgIH0KICBdCn0=">
 <link rel="icon" href="data:,">
 <title>SnowRush</title>
 <style>
@@ -172,6 +178,105 @@
     .trickBtn{width:72px;height:72px;border-radius:18px}
     #airReadout{top:calc(104px + env(safe-area-inset-top,0px))}
   }
+  /* ===== Mobile gameplay UI: compact, height-aware, safe-area aware =====
+     Landscape phones are wider than the old 560px breakpoint, so sizes
+     scale with viewport HEIGHT (dvh) and the player's control-size
+     setting (--ctlScale), not width alone. */
+  :root{--ctlScale:1;
+    --joySize:calc(clamp(96px,28vh,132px)*var(--ctlScale));
+    --joySize:calc(clamp(96px,28dvh,132px)*var(--ctlScale));
+    --jumpSize:calc(clamp(74px,22vh,98px)*var(--ctlScale));
+    --jumpSize:calc(clamp(74px,22dvh,98px)*var(--ctlScale));
+    --trickSize:calc(clamp(52px,15.5vh,68px)*var(--ctlScale));
+    --trickSize:calc(clamp(52px,15.5dvh,68px)*var(--ctlScale));
+    --hudFont:clamp(16px,4.8vh,22px);--hudFont:clamp(16px,4.8dvh,22px)}
+  html,body{position:fixed;inset:0;width:100%;height:100%;height:100dvh;-webkit-touch-callout:none}
+  #game{width:100%;height:100%;height:100dvh}
+  #game canvas{width:100%!important;height:100%!important}
+  /* HUD: distance+section left, timer centre, speed+score right */
+  #topbar{gap:6px;padding:calc(6px + env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) 0 max(10px,env(safe-area-inset-left,0px))}
+  .plate{padding:4px 9px;border-radius:10px}
+  #distPlate,#speedPlate{min-width:0}
+  #distBig,#timer,#speed{font-size:var(--hudFont)}
+  #distBig small,#speed small{font-size:11px}
+  #sectionName,#scoreLine{font-size:10.5px;letter-spacing:1.1px;margin-top:2px}
+  #timerSub{font-size:9.5px;letter-spacing:.8px;margin-top:2px}
+  /* slim progress rail, no section labels cluttering the view */
+  #progressWrap{top:calc(56px + env(safe-area-inset-top,0px));width:min(460px,44vw)}
+  #progress{height:4px}
+  #progLabels{display:none}
+  #iconBtns{top:calc(56px + env(safe-area-inset-top,0px));right:max(10px,env(safe-area-inset-right,0px));flex-direction:row;gap:6px}
+  .iconBtn{width:36px;height:36px;border-radius:9px;touch-action:none}
+  .iconBtn svg{width:17px;height:17px}
+  #demoBadge{top:calc(56px + env(safe-area-inset-top,0px));left:max(10px,env(safe-area-inset-left,0px));font-size:10.5px;padding:4px 9px}
+  /* section / checkpoint announcements: small pill near the top,
+     never over the rider or the centre of the screen */
+  #toast{top:calc(70px + env(safe-area-inset-top,0px));left:50%;width:auto;max-width:min(520px,74vw);
+    transform:translate(-50%,-6px);background:rgba(7,24,42,.62);border:1px solid rgba(255,255,255,.28);
+    border-radius:999px;padding:5px 16px 6px;backdrop-filter:blur(6px);box-shadow:0 4px 16px rgba(4,20,38,.4)}
+  #toast.show{transform:translate(-50%,0)}
+  #toastTitle{display:inline;font-size:15px;font-weight:900;letter-spacing:1.4px}
+  #toastSub{display:inline;font-size:11.5px;font-weight:700;margin-left:8px}
+  #toastSub:empty{display:none}
+  /* landing trick pop: readable, but no longer fills the screen */
+  #trickPop{top:19%;width:auto;max-width:80vw}
+  #trickName{font-size:clamp(20px,6vh,34px);font-size:clamp(20px,6dvh,34px)}
+  #trickSub{font-size:clamp(12px,3.4vh,16px);font-size:clamp(12px,3.4dvh,16px)}
+  #trickFeed{top:calc(98px + env(safe-area-inset-top,0px));right:max(10px,env(safe-area-inset-right,0px));
+    font-size:13px;background:rgba(7,24,42,.55);border-radius:999px;padding:3px 11px;max-width:46vw}
+  /* airborne readout only names an actual trick; no instruction banner */
+  #airReadout{top:calc(104px + env(safe-area-inset-top,0px));padding:3px 12px;
+    font-size:12.5px;letter-spacing:.8px;max-width:60vw}
+  body.airborne #airReadout{opacity:0;transform:translateX(-50%) scale(.94)}
+  body.airborne #airReadout.show{opacity:1;transform:translateX(-50%) scale(1)}
+  #chargeWrap{bottom:15%;width:min(200px,40vw)}
+  /* touch controls: joystick bottom-left, jump bottom-right, safe areas */
+  #touch{padding:0 max(12px,env(safe-area-inset-right,0px)) calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))) max(12px,env(safe-area-inset-left,0px))}
+  #joyBase{width:var(--joySize);height:var(--joySize)}
+  #joyKnob{width:calc(var(--joySize)*.42);height:calc(var(--joySize)*.42)}
+  .joyLab{font-size:8px;opacity:.8}
+  #btnJump{width:var(--jumpSize);height:var(--jumpSize)}
+  #btnJump svg{width:26px;height:26px}
+  /* airborne trick pad: compact 2x2 under the right thumb only */
+  #trickPad{right:max(12px,env(safe-area-inset-right,0px));
+    bottom:calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));gap:6px}
+  .trickBtn{width:var(--trickSize);height:var(--trickSize);border-radius:15px;padding:3px 1px;gap:0}
+  .trickBtn svg{width:19px;height:19px}
+  .trickBtn .tName{font-size:9px;letter-spacing:.2px}
+  .trickBtn .tKey{font-size:8px}
+  body.controls-hidden #touch,body.controls-hidden #trickPad{display:none!important}
+  @media (pointer:coarse){.trickBtn .tKey{display:none}} /* no keyboard hints on touch */
+  /* short landscape phones (the cluttered case): tighten everything */
+  @media (orientation:landscape) and (max-height:500px){
+    #timerSub{display:none}
+    #progressWrap{top:calc(50px + env(safe-area-inset-top,0px));width:min(420px,40vw)}
+    #iconBtns,#demoBadge{top:calc(50px + env(safe-area-inset-top,0px))}
+    #toast{top:calc(62px + env(safe-area-inset-top,0px));padding:4px 14px 5px}
+    #toastTitle{font-size:13.5px}#toastSub{font-size:10.5px}
+    #airReadout{top:calc(92px + env(safe-area-inset-top,0px))}
+    #trickFeed{top:calc(92px + env(safe-area-inset-top,0px))}
+    .card{padding:12px 16px}
+    .overlay{padding:8px}
+  }
+  @media (orientation:landscape) and (max-height:360px){
+    :root{--hudFont:15px}
+    #sectionName,#scoreLine{font-size:9.5px}
+    #progressWrap{width:min(340px,36vw)}
+    #toast{max-width:64vw}
+  }
+  /* narrow portrait: three HUD plates share the row without overlap */
+  @media (max-width:560px){
+    #topbar{display:grid;grid-template-columns:1fr auto 1fr;align-items:start}
+    #distPlate{justify-self:start;max-width:34vw}
+    #timerPlate{justify-self:center}
+    #speedPlate{justify-self:end;max-width:34vw}
+    #sectionName{overflow:hidden;text-overflow:ellipsis}
+    #progressWrap{width:min(420px,72vw)}
+  }
+  /* installed PWA / fullscreen: use the whole display, keep safe areas */
+  @media (display-mode:standalone),(display-mode:fullscreen){
+    #topbar{padding-top:calc(6px + env(safe-area-inset-top,0px))}
+  }
 </style>
 </head>
 <body>
@@ -229,6 +334,10 @@
     <div class="kicker">Paused</div>
     <h2>Take a breath</h2>
     <p class="sub" id="pauseSub"></p>
+    <div class="settingsRow" aria-label="Touch control settings">
+      <label>Controls<select id="ctlShow"><option value="show">Show</option><option value="hide">Hide</option></select></label>
+      <label>Control size<select id="ctlSize"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></label>
+    </div>
     <div class="btnRow">
       <button class="bigBtn" id="btnResume">Resume</button>
       <button class="ghostBtn" id="btnRestart">Restart run</button>
@@ -3152,7 +3261,7 @@ function stepPhysics(dt){
   var sec=sectionAt(clampS(G.s));
   if(sec.name!==G.lastSection){
     G.lastSection=sec.name;
-    toast(sec.name,sec.from+"–"+sec.to+" m · "+sec.note,2200);
+    toast(sec.name,sec.from+"–"+sec.to+" m · "+sec.note,2000);
   }
   if(!ENDLESS&&G.s>=COURSE_LEN&&!G.finished){
     G.finished=true;finishRun();
@@ -3470,7 +3579,11 @@ function updateHUD(){
   elSpeed.innerHTML=Math.round(Math.hypot(G.vs,G.vu)*3.6)+" <small>km/h</small>";
   elScore.textContent="SCORE "+Math.round(G.score).toLocaleString();
   if(elMarker&&!ENDLESS)elMarker.style.left=(clamp(G.s/COURSE_LEN,0,1)*100)+"%";
-  if(G.air)document.getElementById("airReadout").textContent=currentTrickLabel();
+  var airEl=document.getElementById("airReadout");
+  if(G.air){var airLab=currentTrickLabel();
+    airEl.textContent=airLab;
+    airEl.classList.toggle("show",airLab.indexOf("AIRBORNE")!==0);}
+  else airEl.classList.remove("show");
   document.getElementById("btnBackflip").classList.toggle("on",G.flipActive&&G.flipDir>0);
   document.getElementById("btnFrontflip").classList.toggle("on",G.flipActive&&G.flipDir<0);
   document.getElementById("btnSpin").classList.toggle("on",G.spinActive);
@@ -3494,6 +3607,39 @@ function updateHUD(){
   elMarker=m;
 })();
 
+/* ---------------- touch-control settings + immersive play ----------------
+   Show/hide + size live in the pause menu and persist like the best
+   time. Fullscreen + landscape lock are attempted on the Ride tap
+   (a user gesture) and fail gracefully where the browser or the
+   embedding frame refuses them. */
+var ctlVisible=true,ctlSize="medium";
+try{ctlVisible=window.localStorage.getItem("snowrush-controls")!=="hide";
+  ctlSize=window.localStorage.getItem("snowrush-control-size")||"medium";}catch(e){}
+if(["small","medium","large"].indexOf(ctlSize)<0)ctlSize="medium";
+function applyControlSettings(){
+  document.body.classList.toggle("controls-hidden",!ctlVisible);
+  document.documentElement.style.setProperty("--ctlScale",
+    ctlSize==="small"?.85:ctlSize==="large"?1.15:1);
+  var sh=document.getElementById("ctlShow"),sz=document.getElementById("ctlSize");
+  if(sh)sh.value=ctlVisible?"show":"hide";
+  if(sz)sz.value=ctlSize;
+  if(!ctlVisible)clearHeldKeys();
+}
+function enterImmersive(){
+  if(!touchEnabled())return; /* desktop keeps its window */
+  try{
+    var el=document.documentElement;
+    var req=el.requestFullscreen?el.requestFullscreen({navigationUI:"hide"}):
+            el.webkitRequestFullscreen?el.webkitRequestFullscreen():null;
+    var lock=function(){try{
+      if(screen.orientation&&screen.orientation.lock)
+        screen.orientation.lock("landscape").catch(function(){});
+    }catch(e){}};
+    if(req&&req.then)req.then(lock).catch(function(){lock();});
+    else lock();
+  }catch(e){/* not allowed here: play windowed */}
+}
+
 /* ---------------- flow / menus ---------------- */
 function show(id,on){document.getElementById(id).classList.toggle("hidden",!on);}
 function touchEnabled(){
@@ -3510,7 +3656,7 @@ function startRun(demo,endless){
   show("progressWrap",!ENDLESS);
   G.demo=!!demo;
   show("menuStart",false);show("menuPause",false);show("menuResults",false);
-  show("hud",true);show("touch",touchEnabled());show("demoBadge",G.demo);
+  show("hud",true);show("touch",touchEnabled()&&ctlVisible);show("demoBadge",G.demo);
   G.mode="countdown";G.countT=1.65;
   show("countdown",true);
   updateHUD();
@@ -3556,10 +3702,22 @@ function resetToCheckpoint(){
   G.y=heightAt(G.s,G.u);camInit=true;
   toast("Back on line",cp>6?("Checkpoint "+cp+" m"):"Back to the start",1200);
 }
-document.getElementById("btnRide").addEventListener("click",function(){startRun(false,false);});
-document.getElementById("btnEndless").addEventListener("click",function(){startRun(false,true);});
+document.getElementById("btnRide").addEventListener("click",function(){enterImmersive();startRun(false,false);});
+document.getElementById("btnEndless").addEventListener("click",function(){enterImmersive();startRun(false,true);});
 document.getElementById("btnPause").addEventListener("click",pauseGame);
-document.getElementById("btnResume").addEventListener("click",resumeGame);
+document.getElementById("btnResume").addEventListener("click",function(){enterImmersive();resumeGame();});
+document.getElementById("ctlShow").addEventListener("change",function(e){
+  ctlVisible=e.target.value!=="hide";
+  try{window.localStorage.setItem("snowrush-controls",ctlVisible?"show":"hide");}catch(err){}
+  applyControlSettings();
+  show("touch",touchEnabled()&&ctlVisible&&(G.mode==="riding"||G.mode==="countdown"||G.mode==="paused"));
+});
+document.getElementById("ctlSize").addEventListener("change",function(e){
+  ctlSize=e.target.value;
+  try{window.localStorage.setItem("snowrush-control-size",ctlSize);}catch(err){}
+  applyControlSettings();
+});
+applyControlSettings();
 document.getElementById("btnRestart").addEventListener("click",function(){startRun(G.demo,ENDLESS);});
 document.getElementById("btnQuit").addEventListener("click",toMenu);
 document.getElementById("btnAgain").addEventListener("click",function(){startRun(false,ENDLESS);});
@@ -3624,6 +3782,11 @@ window.addEventListener("blur",clearHeldKeys);
 window.addEventListener("pointercancel",clearHeldKeys);
 document.addEventListener("touchcancel",clearHeldKeys,{passive:true});
 document.addEventListener("gesturestart",function(e){e.preventDefault();});
+document.addEventListener("gesturechange",function(e){e.preventDefault();});
+document.addEventListener("dblclick",function(e){if(G.mode==="riding"||G.mode==="countdown")e.preventDefault();});
+document.addEventListener("touchmove",function(e){
+  if(G.mode==="riding"||G.mode==="countdown")e.preventDefault(); /* no scroll/zoom mid-run; menus still scroll */
+},{passive:false});
 function bindTouch(id,prop,isJump){
   var el=document.getElementById(id),activeId=null;
   function on(e){e.preventDefault();initAudio();takeOver();
@@ -3639,6 +3802,7 @@ function bindTouch(id,prop,isJump){
   el.addEventListener("pointerdown",on);
   el.addEventListener("pointerup",off);
   el.addEventListener("pointercancel",off);
+  el.addEventListener("lostpointercapture",off);
   el.addEventListener("pointerleave",off);
   el.addEventListener("contextmenu",function(e){e.preventDefault();});
 }
@@ -3689,14 +3853,23 @@ bindTrick("btnSpin",function(){
   });
   base.addEventListener("pointerup",function(e){e.preventDefault();release(e);});
   base.addEventListener("pointercancel",function(e){e.preventDefault();release(e);});
+  base.addEventListener("lostpointercapture",function(e){release(e);});
   base.addEventListener("contextmenu",function(e){e.preventDefault();});
   window.__resetJoystick=function(){joy.id=null;joy.x=0;joy.y=0;setKnob(0,0);};
 })();
-window.addEventListener("resize",function(){
-  camera.aspect=window.innerWidth/window.innerHeight;
+function resizeGame(){
+  var w=window.innerWidth,h=window.innerHeight;
+  if(window.visualViewport&&window.visualViewport.width>0){
+    w=Math.round(window.visualViewport.width);h=Math.round(window.visualViewport.height);
+  }
+  camera.aspect=w/h;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth,window.innerHeight);
-});
+  renderer.setSize(w,h);
+}
+window.addEventListener("resize",resizeGame);
+window.addEventListener("orientationchange",function(){setTimeout(resizeGame,60);setTimeout(resizeGame,350);});
+document.addEventListener("fullscreenchange",resizeGame);
+if(window.visualViewport)window.visualViewport.addEventListener("resize",resizeGame);
 document.addEventListener("visibilitychange",function(){
   if(document.hidden){clearHeldKeys();if(G.mode==="riding"||G.mode==="countdown")pauseGame();}
 });
@@ -3793,8 +3966,8 @@ function frame(now){
       if(G.countT<=0){
         show("countdown",false);G.mode="riding";lastCount=4;
         beep(880,.3,"sine",.2);
-        if(ENDLESS)toast("Endless Ride",sectionAt(8).name+" · no finish — how far can you get?",2100);
-        else toast("Summit","0–300 m · wide and sunlit — A carves left, D carves right",1900);
+        if(ENDLESS)toast("Endless Ride",sectionAt(8).name+" · no finish — how far can you get?",2000);
+        else toast("Summit","0–300 m · wide and sunlit",2000);
       }
     }
     if(G.mode==="riding"){
@@ -3893,7 +4066,7 @@ if(/[?&]debug=1(&|#|$)/.test(window.location.search+window.location.hash))(funct
   }
   var btn=document.createElement("button");
   btn.id="btnReport";btn.type="button";btn.textContent="Copy report";
-  btn.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(6px + env(safe-area-inset-bottom,0px));z-index:9999;padding:8px 12px;border:0;border-radius:8px;background:#111c;color:#fff;font:600 12px sans-serif";
+  btn.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(6px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));z-index:9999;padding:8px 12px;border:0;border-radius:8px;background:#111c;color:#fff;font:600 12px sans-serif";
   var box=document.createElement("textarea");
   box.id="reportBox";box.readOnly=true;
   box.style.cssText="display:none;position:fixed;left:8px;right:8px;bottom:48px;height:40vh;z-index:9999;font:11px monospace;user-select:text;-webkit-user-select:text";
@@ -3919,7 +4092,7 @@ window.__snowRush=window.__snowSurfing={
   state:function(){var proj=rider.position.clone().project(camera);return{mode:G.mode,s:Math.round(G.s),u:Math.round(G.u*10)/10,phiDeg:Math.round(G.phi*180/Math.PI),screenX:Math.round(proj.x*1000)/1000,
     speedKmh:Math.round(Math.hypot(G.vs,G.vu)*3.6),time:Math.round(G.time*10)/10,
     section:sectionAt(clampS(G.s)).name,air:G.air,grinding:!!G.grind,
-    score:Math.round(G.score),combo:G.combo,lastTrick:G.lastTrick,landQuality:G.landQuality,spinDeg:Math.round(Math.abs(G.spinSigned)*180/Math.PI),splits:G.splits.slice(),charge:Math.round(G.charge*100)/100,charging:G.charging,grab:!!input.grab,held:{left:input.left,right:input.right,tuck:input.tuck,brake:input.brake,jump:input.jumpHeld},joy:{x:Math.round(joy.x*100)/100,y:Math.round(joy.y*100)/100},quality:qualityTier,touchShown:!document.getElementById("touch").classList.contains("hidden"),
+    score:Math.round(G.score),combo:G.combo,lastTrick:G.lastTrick,landQuality:G.landQuality,spinDeg:Math.round(Math.abs(G.spinSigned)*180/Math.PI),splits:G.splits.slice(),charge:Math.round(G.charge*100)/100,charging:G.charging,grab:!!input.grab,held:{left:input.left,right:input.right,tuck:input.tuck,brake:input.brake,jump:input.jumpHeld},joy:{x:Math.round(joy.x*100)/100,y:Math.round(joy.y*100)/100},quality:qualityTier,touchShown:!document.getElementById("touch").classList.contains("hidden"),controlsVisible:ctlVisible,controlSize:ctlSize,
     wall:Math.round(wallHalfAt(G.s)*10)/10,boundaryHits:G.boundaryHits,respawns:G.respawns,respawnT:Math.round(G.respawnT*100)/100,
     flipDeg:Math.round(G.flipAngle*180/Math.PI),flipActive:G.flipActive,backFlips:G.backFlips,frontFlips:G.frontFlips,
     spinActive:G.spinActive,grabbing:G.grabbing,grabKind:G.grabKind,
