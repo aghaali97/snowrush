@@ -242,7 +242,7 @@
     <h2 id="resultTitle">Run complete</h2>
     <div class="resultGrid">
       <div class="rCell"><div class="lab">Your time</div><div class="val" id="resTime">–</div></div>
-      <div class="rCell"><div class="lab">Best this session</div><div class="val" id="resBest">–</div></div>
+      <div class="rCell"><div class="lab">Best time</div><div class="val" id="resBest">–</div></div>
       <div class="rCell"><div class="lab">Top speed</div><div class="val" id="resTop">–</div></div>
       <div class="rCell"><div class="lab">Score</div><div class="val" id="resScore">–</div></div>
       <div class="rCell"><div class="lab">Air time</div><div class="val" id="resAir">–</div></div>
@@ -2636,7 +2636,7 @@ function thud(vol){
    rotates the board, grip then pulls the velocity around = carving. */
 var G={
   mode:"menu", /* menu | countdown | riding | paused | finished */
-  demo:false,time:0,countT:0,best:null,camMode:0,
+  demo:false,time:0,countT:0,best:null,camMode:0,pauseFrom:"riding",
   s:8,u:0,phi:0,vs:0,vu:0,vy:0,y:0,air:false,airT:0,airTotal:0,spin:0,
   grind:null,grindScore:0,crashT:0,invuln:0,score:0,topSpeed:0,charge:0,charging:false,grabT:0,brakeT:0,
   splits:[],nextCp:0,lastSection:"Summit",finished:false,lean:0,crouch:0,spinSigned:0,landT:0,landQuality:"",lastTrick:"",brakeAmt:0,tuckAmt:0,combo:0,comboT:0,
@@ -2664,6 +2664,12 @@ var bestEndless=0;
 try{bestEndless=parseInt(window.localStorage.getItem("snowrush-endless-best")||"0",10)||0;}catch(e){}
 function saveEndlessBest(){
   try{window.localStorage.setItem("snowrush-endless-best",String(bestEndless));}catch(e){}
+}
+/* best 2,000 m course time persists across reloads, like Endless best */
+try{var savedBest=parseFloat(window.localStorage.getItem("snowrush-best-time")||"");
+  if(isFinite(savedBest)&&savedBest>0)G.best=savedBest;}catch(e){}
+function saveBestTime(){
+  try{if(G.best!==null)window.localStorage.setItem("snowrush-best-time",String(G.best));}catch(e){}
 }
 function fmtTime(t){
   if(t===null||t===undefined||!isFinite(t))return "–";
@@ -2904,8 +2910,10 @@ function stepPhysics(dt){
       var gp=worldPos(G.s,G.u,G.y);
       spawnSpray(gp,new THREE.Vector3(rr(-1.4,1.4),.7,rr(-1.4,1.4)),2*sprayMul,.5,.7,{size:.2,life:.42,shade:1,grav:1.25});
     }
-    if(G.s>=rail.to||input.jumpQueued){
-      input.jumpQueued=false;
+    /* jump off the rail: same hold-and-release as a grounded jump
+       (jumpQueued alone was never set, so rails could not be jumped) */
+    if(G.s>=rail.to||input.jumpQueued||input.jumpRelease){
+      input.jumpQueued=false;input.jumpRelease=false;input.jumpHeld=false;
       var done=Math.round(G.grindScore);
       trickFeed(rail.name+" grind  +"+done);
       G.grindScore=0;launch(3.6);
@@ -3110,9 +3118,13 @@ function stepPhysics(dt){
     for(var i=0;i<launchJ.length;i++){var j=launchJ[i];
       if(prevS<j.s&&G.s>=j.s&&Math.abs(G.u-j.u)<4.7&&speed>8){
         var big=j.h>2.3;
-        /* slightly stronger launch for more airtime, capped so the
-           fastest approaches still land on the reachable downslope */
-        launch(Math.min(16.8,3.0+speed*(big?.36:.29)*(j.h/1.8)),j.name+"!");
+        /* launch from the lip itself: past j.s the ramp height falls
+           to zero, so snapping to heightAt(G.s) first dropped the
+           rider 1.6-2.8 m before launch. Take off from lip height,
+           with vy retuned -0.65 m/s so airtime and the landing spot
+           stay as tuned (simulated: Final Drop 4.53 s, same landing) */
+        G.y=heightAt(j.s,G.u);
+        launch(Math.min(16.15,2.35+speed*(big?.36:.29)*(j.h/1.8)),j.name+"!");
         addScore(big?300:150,null);
         break;
       }
@@ -3193,7 +3205,7 @@ function stepPhysics(dt){
 function finishRun(){
   G.mode="finished";
   beep(784,.2,"sine",.18);beep(988,.2,"sine",.18,.16);beep(1318,.42,"sine",.2,.32);
-  if(G.best===null||G.time<G.best)G.best=G.time;
+  if(!G.demo&&(G.best===null||G.time<G.best)){G.best=G.time;saveBestTime();}
   document.getElementById("resTime").textContent=fmtTime(G.time);
   document.getElementById("resBest").textContent=fmtTime(G.best);
   document.getElementById("resTop").innerHTML=Math.round(G.topSpeed*3.6)+" <small>km/h</small>";
@@ -3518,7 +3530,9 @@ function toMenu(){
 }
 function pauseGame(){
   if(G.mode!=="riding"&&G.mode!=="countdown")return;
+  G.pauseFrom=G.mode; /* resume returns here (countdown stays countdown) */
   G.mode="paused";
+  show("countdown",false);
   if(ENDLESS)saveEndlessBest();
   document.getElementById("pauseSub").textContent=
     Math.floor(Math.max(0,G.s))+" m · "+sectionAt(clampS(G.s)).name+" · "+fmtTime(G.time)+" · score "+Math.round(G.score).toLocaleString()+(ENDLESS?" · best "+bestEndless.toLocaleString()+" m":"");
@@ -3527,7 +3541,9 @@ function pauseGame(){
 }
 function resumeGame(){
   if(G.mode!=="paused")return;
-  initAudio();show("menuPause",false);G.mode="riding";
+  initAudio();show("menuPause",false);
+  G.mode=G.pauseFrom==="countdown"?"countdown":"riding";
+  if(G.mode==="countdown")show("countdown",true); /* countT was frozen, count resumes */
 }
 function resetToCheckpoint(){
   if(G.mode!=="riding")return;
@@ -3546,7 +3562,7 @@ document.getElementById("btnPause").addEventListener("click",pauseGame);
 document.getElementById("btnResume").addEventListener("click",resumeGame);
 document.getElementById("btnRestart").addEventListener("click",function(){startRun(G.demo,ENDLESS);});
 document.getElementById("btnQuit").addEventListener("click",toMenu);
-document.getElementById("btnAgain").addEventListener("click",function(){startRun(false);});
+document.getElementById("btnAgain").addEventListener("click",function(){startRun(false,ENDLESS);});
 document.getElementById("btnResMenu").addEventListener("click",toMenu);
 document.getElementById("btnSound").addEventListener("click",function(){
   initAudio();audio.muted=!audio.muted;
@@ -3577,17 +3593,17 @@ window.addEventListener("keydown",function(e){
   }else if(keyMap[e.code]!==undefined){
     input[keyMap[e.code]]=1;takeOver();e.preventDefault();
   }else if(e.code==="Space"){
-    if(G.mode==="menu"){if(!e.repeat)startRun(false);}
+    if(G.mode==="menu"){if(!e.repeat)startRun(false,false);}
     else if(!e.repeat){input.jumpHeld=true;takeOver();}
     e.preventDefault();
   }else if(e.code==="ShiftLeft"||e.code==="ShiftRight"){
     input.grab=1;takeOver();
   }else if(e.code==="Enter"){
-    if(G.mode==="menu")startRun(false);
-    else if(G.mode==="finished")startRun(false);
+    if(G.mode==="menu")startRun(false,false);
+    else if(G.mode==="finished")startRun(false,ENDLESS);
   }else if(e.code==="KeyP"||e.code==="Escape"){
     if(G.mode==="paused")resumeGame();else pauseGame();
-  }else if(e.code==="KeyR"){if(G.mode==="riding"||G.mode==="paused"||G.mode==="finished")startRun(false);}
+  }else if(e.code==="KeyR"){if(G.mode==="riding"||G.mode==="paused"||G.mode==="finished")startRun(G.demo,ENDLESS);}
   else if(e.code==="KeyM"){document.getElementById("btnSound").click();}
 });
 window.addEventListener("keyup",function(e){
@@ -3715,8 +3731,11 @@ function applyQuality(tier){
   treeMeshes.forEach(function(m){m.count=Math.floor((m.userData.total||treeTotal)*q.trees);});
   sceneryMeshes.forEach(function(m){m.count=Math.floor((m.userData.total||0)*q.trees);});
 }
+var detectedTier=null; /* tier Auto settled on; remembered across runs */
 function applyQualitySetting(){
-  applyQuality("medium"); /* Auto: upgrades to High only after measuring a fast frame rate (never on coarse/phone) */
+  /* first run starts Medium and Auto measures from there; later runs
+     keep the detected tier instead of resetting to Medium every time */
+  applyQuality(detectedTier||"medium");
 }
 var fpsAcc=0,fpsFrames=0,fpsCooldown=0;
 function autoQualityTick(rawDt,now){
@@ -3726,10 +3745,10 @@ function autoQualityTick(rawDt,now){
   fpsAcc=0;fpsFrames=0;
   if(now<fpsCooldown)return;
   if(fps<42&&qualityTier!=="low"){
-    applyQuality(fps<20?"low":qualityTier==="high"?"medium":"low");fpsCooldown=now+4000;
+    applyQuality(fps<20?"low":qualityTier==="high"?"medium":"low");detectedTier=qualityTier;fpsCooldown=now+4000;
   }else if(fps>57&&qualityTier!=="high"){
     var coarse=window.matchMedia&&window.matchMedia("(pointer:coarse)").matches;
-    if(!(coarse&&qualityTier==="medium")){applyQuality(qualityTier==="low"?"medium":"high");fpsCooldown=now+6000;}
+    if(!(coarse&&qualityTier==="medium")){applyQuality(qualityTier==="low"?"medium":"high");detectedTier=qualityTier;fpsCooldown=now+6000;}
   }
 }
 
@@ -3837,7 +3856,7 @@ window.__snowRush=window.__snowSurfing={
     flipDeg:Math.round(G.flipAngle*180/Math.PI),flipActive:G.flipActive,backFlips:G.backFlips,frontFlips:G.frontFlips,
     spinActive:G.spinActive,grabbing:G.grabbing,grabKind:G.grabKind,
     trickPadShown:document.body.classList.contains("airborne"),trickLabel:currentTrickLabel(),vy:Math.round(G.vy*100)/100,airT:Math.round(G.airT*100)/100,airApex:Math.round(G.airApex*100)/100,clearance:Math.round((G.y-heightAt(clampS(G.s),G.u))*100)/100,launchKmh:Math.round(G.launchKmh*10)/10,lastLanding:G.lastLanding,
-    safePose:G.safePose?{s:Math.round(G.safePose.s),u:Math.round(G.safePose.u*10)/10}:null,riderKind:riderKind,riderStats:riderStats,endless:ENDLESS,bestEndless:bestEndless,chunks:Object.keys(endlessChunks).length,chunksBuilt:endlessBuilt,chunksUnloaded:endlessUnloaded,samples:E_SAMPLES.length,
+    safePose:G.safePose?{s:Math.round(G.safePose.s),u:Math.round(G.safePose.u*10)/10}:null,riderKind:riderKind,riderStats:riderStats,endless:ENDLESS,bestEndless:bestEndless,bestTime:G.best,pauseFrom:G.pauseFrom,chunks:Object.keys(endlessChunks).length,chunksBuilt:endlessBuilt,chunksUnloaded:endlessUnloaded,samples:E_SAMPLES.length,
     chairs:animated.chairs.length};},
   warp:function(s,u,vs){G.s=ENDLESS?Math.max(2,s):clamp(s,2,COURSE_LEN-2);G.u=u||0;G.phi=0;G.steerSm=0;G.vs=vs||15;G.vu=0;G.vy=0;G.air=false;G.grind=null;G.crashT=0;G.invuln=1;clearTricks(true);if(ENDLESS)updateEndlessChunks();G.y=heightAt(G.s,G.u);G.safePose={s:G.s,u:clamp(G.u,-8,8),vs:10};camInit=true;},
   start:function(mode,demo){startRun(!!demo,mode==="endless");},
