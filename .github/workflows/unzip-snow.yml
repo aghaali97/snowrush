@@ -1,0 +1,34 @@
+name: Unzip snow
+on:
+  push:
+    paths:
+      - ".github/workflows/unzip-snow.yml"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip snow.zip and overwrite index.html
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/snow
+          mkdir -p /tmp/snow
+          unzip -o snow.zip -d /tmp/snow
+          if [ -f /tmp/snow/index.html ]; then
+            src=/tmp/snow/index.html
+          else
+            src=$(find /tmp/snow -name index.html -print -quit)
+          fi
+          test -n "$src"
+          cp "$src" index.html
+          rm -f snow.zip .github/workflows/unzip-snow.yml
+      - name: Commit changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A index.html snow.zip .github/workflows/unzip-snow.yml
+          git commit -m "Unzip snow.zip: overwrite index.html (snow instancing)"
+          git push
