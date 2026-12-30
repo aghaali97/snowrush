@@ -1,0 +1,28 @@
+name: Unzip snow2
+on:
+  push:
+    branches: [main]
+    paths: ['snow2.zip']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip snow2.zip over index.html and clean up
+        run: |
+          set -e
+          if [ ! -f snow2.zip ]; then echo 'snow2.zip not found'; exit 1; fi
+          rm -rf /tmp/snow2 && mkdir -p /tmp/snow2
+          unzip -o snow2.zip -d /tmp/snow2
+          SRC=$(find /tmp/snow2 -name index.html -type f | head -n 1)
+          if [ -z "$SRC" ]; then echo 'index.html not found in snow2.zip'; find /tmp/snow2 -type f; exit 1; fi
+          cp "$SRC" index.html
+          rm -f snow2.zip snow.zip .github/workflows/unzip-snow2.yml .github/workflows/unzip-snow.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'Unzip snow2.zip: overwrite index.html'
+          git push
