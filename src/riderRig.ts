@@ -406,8 +406,12 @@ export function createRider(scene: T.Scene, color: string): RiderVisual {
       -lean * 0.096,
     )
     spine.rotation.z = -0.14 - squat * 0.66 - lean * 0.14 - grab * 0.29
-    chest.rotation.y = p.title ? -0.32 : 0.44 + lean * 0.39
-    chest.rotation.x = lean * 0.27 + (p.state === State.STUMBLE ? Math.sin(t * 34) * 0.38 : 0)
+    // Build the torso pose from the current trick, even if a bail cut the last one short.
+    chest.rotation.set(
+      lean * 0.27 + (p.state === State.STUMBLE ? Math.sin(t * 34) * 0.38 : 0),
+      p.title ? -0.32 : 0.44 + lean * 0.39,
+      phase * 0.28,
+    )
     head.rotation.y = p.title ? -0.33 + 0.05 * Math.sin(t * 0.67) : 0.91 + 0.3 * lean
     head.rotation.z = 0.08 + squat * 0.51 + 0.045 * sway
     if (p.trickId === Trick.Stall) {
@@ -424,7 +428,6 @@ export function createRider(scene: T.Scene, color: string): RiderVisual {
     }
     if (uber) {
       body.position.y += phase * 0.28
-      chest.rotation.z += phase * 0.28
       head.rotation.z -= phase * 0.31
       switch (uber) {
         case 1:
@@ -492,6 +495,8 @@ export function createRider(scene: T.Scene, color: string): RiderVisual {
         foot.rotation.set(0, -s * 0.235, 0)
       }
       const reach = grab * (s === (p.trickId === Trick.Indy || p.trickId === Trick.Method ? 1 : -1) ? 1 : 0)
+      // A grab's IK quaternion also rotates the shoulder around its Y axis.
+      shoulder.rotation.y = 0
       shoulder.rotation.x =
         -s * (0.23 + (air ? 0.68 : 0.06) + phase * 0.82 + s * lean * 0.27 + 0.07 * sway) * (1 - reach)
       shoulder.rotation.z = -0.26 + 0.12 * sway + reach * (p.trickId === Trick.Method ? -0.51 : 0.55)
