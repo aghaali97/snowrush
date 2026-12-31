@@ -12,11 +12,13 @@ import {
 function endpoint() {
   const server = new URLSearchParams(location.search).get('server')
   const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+  if (!server && location.hostname.endsWith('.github.io')) return null
   if (!server) return protocol + '//' + location.host + '/ws'
   const url = new URL(server.includes('://') ? server : protocol + '//' + server)
   return (url.protocol === 'https:' || url.protocol === 'wss:' ? 'wss:' : 'ws:') + '//' + url.host + '/ws'
 }
 export class Net {
+  readonly soloOnly = location.hostname.endsWith('.github.io') && !new URLSearchParams(location.search).get('server')
   pushReady = 0
   id = ''
   online = false
@@ -55,7 +57,9 @@ export class Net {
     if (this.stopped) return
     let ws: WebSocket
     try {
-      ws = this.socket = new WebSocket(endpoint())
+      const url = endpoint()
+      if (!url) return // Pages serves the solo game, not the room server.
+      ws = this.socket = new WebSocket(url)
     } catch {
       this.error('Invalid server address')
       return

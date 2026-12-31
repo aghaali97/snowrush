@@ -1,6 +1,12 @@
 # Frostline
 
-Ride three connected peaks solo or join a room for 2–8 players. This branch contains the standalone Frostline game.
+Ride three connected peaks solo or join a room for 2–8 players. Frostline is the current game on main.
+
+## Play on the web
+
+[Play Frostline (solo)](https://ssh-abedi.github.io/frostline/)
+
+GitHub Pages hosts the browser build for solo play. Online rooms still need the Node/WebSocket server below. To use a separately hosted secure WebSocket server, append `?server=https://your-server.example` to the game URL.
 
 ## Run locally
 

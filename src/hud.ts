@@ -114,7 +114,7 @@ export class HUD {
   }
   status() {
     const n = this.net,
-      s = n.online ? 'Online · ' + n.rtt + ' ms' : 'Offline · Solo available'
+      s = n.online ? 'Online · ' + n.rtt + ' ms' : n.soloOnly ? 'Solo available · Online server not hosted' : 'Offline · Solo available'
     el('status').textContent = s
     el('status').classList.toggle('off', !n.online)
     el('reconnect').hidden = n.online || !n.room

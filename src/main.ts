@@ -21,7 +21,8 @@ import { HUD, el, type Results } from './hud'
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   const build = new URL(import.meta.url).pathname.split('/').pop()
-  void navigator.serviceWorker.register('/offline.js?v=' + build).catch(() => {})
+  const root = new URL('../', import.meta.url)
+  void navigator.serviceWorker.register(new URL('offline.js?v=' + build, root)).catch(() => {})
 }
 const scene = new T.Scene(),
   view = new View(),
